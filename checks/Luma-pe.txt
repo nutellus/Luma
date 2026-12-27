@@ -16,8 +16,8 @@ DLL Name: bcryptprimitives.dll
 DLL Name: combase.dll
 DLL Name: coremessaging.dll
 DLL Name: crypt32.dll
-002e43e8  <none>  00bb  CryptProtectData
-002e43f0  <none>  00cd  CryptUnprotectData
+002eb408  <none>  00bb  CryptProtectData
+002eb410  <none>  00cd  CryptUnprotectData
 DLL Name: d2d1.dll
 DLL Name: d3d11.dll
 DLL Name: dcomp.dll
@@ -38,23 +38,23 @@ DLL Name: secur32.dll
 DLL Name: shell32.dll
 DLL Name: uiautomationcore.dll
 DLL Name: user32.dll
-002e4cc0  <none>  01f8  RegisterHotKey
-002e4dd8  <none>  028c  UnregisterHotKey
+002ebd00  <none>  01f8  RegisterHotKey
+002ebe18  <none>  028c  UnregisterHotKey
 DLL Name: version.dll
 DLL Name: winhttp.dll
-002e4e08  <none>  0003  WinHttpCloseHandle
-002e4e10  <none>  0004  WinHttpConnect
-002e4e18  <none>  0018  WinHttpOpen
-002e4e20  <none>  0019  WinHttpOpenRequest
-002e4e28  <none>  001d  WinHttpQueryHeaders
-002e4e30  <none>  0020  WinHttpReadData
-002e4e38  <none>  0023  WinHttpReceiveResponse
-002e4e40  <none>  0026  WinHttpSendRequest
-002e4e48  <none>  0029  WinHttpSetOption
-002e4e50  <none>  002c  WinHttpSetTimeouts
+002ebe48  <none>  0003  WinHttpCloseHandle
+002ebe50  <none>  0004  WinHttpConnect
+002ebe58  <none>  0018  WinHttpOpen
+002ebe60  <none>  0019  WinHttpOpenRequest
+002ebe68  <none>  001d  WinHttpQueryHeaders
+002ebe70  <none>  0020  WinHttpReadData
+002ebe78  <none>  0023  WinHttpReceiveResponse
+002ebe80  <none>  0026  WinHttpSendRequest
+002ebe88  <none>  0029  WinHttpSetOption
+002ebe90  <none>  002c  WinHttpSetTimeouts
 DLL Name: wlanapi.dll
 DLL Name: wtsapi32.dll
-0.9.0
-0.9.0
+1.0.0
+1.0.0
         <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>

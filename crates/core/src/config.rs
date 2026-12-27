@@ -105,11 +105,27 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Tray,
+    Keyboard,
+    Desktop,
 }
 
 impl Island {
-    pub const ALL: &'static [Island] =
-        &[Island::Status, Island::Pill, Island::Apps, Island::Memory, Island::Cpu, Island::Disk, Island::Network, Island::Ai, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Tray];
+    pub const ALL: &'static [Island] = &[
+        Island::Status,
+        Island::Pill,
+        Island::Apps,
+        Island::Memory,
+        Island::Cpu,
+        Island::Disk,
+        Island::Network,
+        Island::Ai,
+        Island::Github,
+        Island::ScreenTime,
+        Island::Wallpaper,
+        Island::Tray,
+        Island::Keyboard,
+        Island::Desktop,
+    ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
         matches!(self, Island::Pill | Island::Apps | Island::Status)
@@ -166,6 +182,8 @@ pub struct Look {
     pub tint: f32,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
+    /// Empty follows the app accent, "plain" turns off the gradient.
+    pub strip_color: String,
     pub font: String,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
@@ -182,6 +200,7 @@ pub struct Bar {
     pub height: f32,
     pub padding: f32,
     pub order: Vec<Island>,
+    pub widget_version: u8,
     pub gap: f32,
     pub saved_layout: Option<LayoutPreset>,
     pub all_screens: bool,
@@ -255,7 +274,7 @@ pub struct SearchCfg {
     pub engine: Engine,
     pub files: bool,
     pub recent: bool,
-    /// Every app below the pins in Start; without it the search still finds them.
+    /// Offer a separate catalog tab. The search always sees every app.
     pub all_apps: bool,
 }
 
@@ -338,6 +357,7 @@ impl Default for Look {
             saturation: 1.22,
             tint: 0.62,
             accent: String::new(),
+            strip_color: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
@@ -352,7 +372,8 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps],
+            order: vec![Disk, Memory, Cpu, Keyboard, Status, Pill, Apps],
+            widget_version: 1,
             unified: true,
             height: 56.,
             padding: 6.,
@@ -455,12 +476,21 @@ impl Config {
         if t.get("bar").and_then(|b| b.get("gap")).is_none() && c.bar.order == [Disk, Memory, Cpu, Status, Pill, Apps, Ai] {
             c.bar.order.pop();
         }
+        // The layout indicator is new in 1.0. Only migrate the old standard
+        // row; keep custom orders and saved presets exactly as chosen.
+        if t.get("bar").and_then(|b| b.get("widget_version")).is_none() && c.bar.order == [Disk, Memory, Cpu, Status, Pill, Apps] {
+            c.bar.toggle_widget(Keyboard);
+        }
         c.repair();
         c
     }
     pub fn repair(&mut self) {
         let bounded = |v: f32, min: f32, max: f32, d: f32| if v.is_finite() { v.clamp(min, max) } else { d };
         self.general.settings = self.general.settings.clean();
+        self.bar.widget_version = 1;
+        if !matches!(self.look.strip_color.as_str(), "" | "plain") && Color::parse(&self.look.strip_color).is_none() {
+            self.look.strip_color.clear();
+        }
         // Old profiles used reserve_space=true by default. Importing it as a new
         // AppBar would shrink Explorer's icon grid on the first run after upgrade.
         if !(40..=128).contains(&self.bar.fixed_reserve) || !self.bar.reserve_space {
@@ -610,7 +640,7 @@ impl Bar {
         }
         if self.order.contains(&widget) {
             self.order.retain(|i| *i != widget);
-        } else if matches!(widget, Island::Network | Island::Disk | Island::Memory | Island::Cpu | Island::ScreenTime | Island::Tray) {
+        } else if matches!(widget, Island::Network | Island::Disk | Island::Memory | Island::Cpu | Island::ScreenTime | Island::Tray | Island::Keyboard) {
             let i = self.order.iter().position(|v| *v == Island::Status).unwrap_or_default();
             self.order.insert(i, widget);
         } else {
@@ -866,4 +896,32 @@ fn upgrade_preserves_explicit_placement_choices() {
     c.bar.lock_margin(None);
     c.bar.fit_windows = false;
     assert!(!Config::parse(&toml::to_string(&c).unwrap()).bar.fits_windows());
+}
+
+#[cfg(test)]
+mod tool_tests {
+    use super::*;
+    #[test]
+    fn layout_upgrade_runs_only_once() {
+        use Island::*;
+        let mut c = Config::parse("[bar]\norder=['disk','memory','cpu','status','pill','apps']\nstart_pins=['a']\n[look]\naccent='#ef984a'");
+        assert_eq!(c.bar.order, Bar::default().order);
+        assert!(c.bar.order.contains(&Keyboard) && !c.bar.order.contains(&Desktop));
+        c.bar.toggle_widget(Keyboard);
+        let fresh = Config::parse(&toml::to_string(&c).unwrap());
+        assert_eq!(fresh, c);
+        c.bar.toggle_widget(Desktop);
+        c.look.strip_color = "#ffaacc".into();
+        assert_eq!(Config::parse(&toml::to_string(&c).unwrap()), c);
+        assert_eq!(c.bar.order.last(), Some(&Desktop));
+        c.bar.toggle_widget(Desktop);
+        assert_eq!(c.bar, fresh.bar);
+    }
+    #[test]
+    fn keep_custom_orders_and_validate_the_strip_color() {
+        let c = Config::parse("[bar]\norder=['status','apps','pill']\n[look]\nstrip_color='broken'");
+        assert_eq!(c.bar.order, [Island::Status, Island::Apps, Island::Pill]);
+        assert!(c.look.strip_color.is_empty());
+        assert_eq!(Config::parse("[look]\nstrip_color='plain'").look.strip_color, "plain");
+    }
 }

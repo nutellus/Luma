@@ -16,8 +16,8 @@ DLL Name: bcryptprimitives.dll
 DLL Name: combase.dll
 DLL Name: coremessaging.dll
 DLL Name: crypt32.dll
-002e1380  <none>  00bb  CryptProtectData
-002e1388  <none>  00cd  CryptUnprotectData
+002e83a0  <none>  00bb  CryptProtectData
+002e83a8  <none>  00cd  CryptUnprotectData
 DLL Name: d2d1.dll
 DLL Name: d3d11.dll
 DLL Name: dcomp.dll
@@ -38,12 +38,12 @@ DLL Name: secur32.dll
 DLL Name: shell32.dll
 DLL Name: uiautomationcore.dll
 DLL Name: user32.dll
-002e1c58  <none>  01f8  RegisterHotKey
-002e1d70  <none>  028c  UnregisterHotKey
+002e8c98  <none>  01f8  RegisterHotKey
+002e8db0  <none>  028c  UnregisterHotKey
 DLL Name: version.dll
 DLL Name: wlanapi.dll
 DLL Name: wtsapi32.dll
-0.9.0
-0.9.0
+1.0.0
+1.0.0
         <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>

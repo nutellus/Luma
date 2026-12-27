@@ -73,7 +73,12 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
-        s.tip = (i == Island::Ai && st.cfg.ai.detail == Detail::Rings).then(|| s.detail.clone());
+        s.tip = match i {
+            Island::Keyboard => Some(format!("{}  ·  Win + Space", if st.keyboard.name.is_empty() { tr("Keyboard layout") } else { &st.keyboard.name })),
+            Island::Desktop => Some(format!("{}  ·  Win + D", tr("Show desktop"))),
+            Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
+            _ => None,
+        };
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -82,6 +87,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
 fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
     match i {
+        Island::Keyboard => st.keyboard.name.clone(),
+        Island::Desktop => tr("Click again to restore the windows").into(),
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
         Island::Disk => s.disks.first().map_or(String::new(), |d| match st.cfg.bar.disk {
@@ -123,6 +130,8 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
+        Island::Keyboard => Some((tr("Keyboard layout").into(), Act::CycleLayout)),
+        Island::Desktop => Some((tr("Show desktop").into(), Act::ToggleDesktop)),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
@@ -272,6 +281,20 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
+        Island::Keyboard => {
+            return f.add(46., |ui, r| {
+                let code = if st.keyboard.code.is_empty() { "–" } else { &st.keyboard.code };
+                ui.center(code, r, if code.len() > 2 { 11.5 } else { 13. }, 600, c.text);
+            })
+        }
+        Island::Desktop => {
+            return f.add(38., |ui, r| {
+                let screen = r.center(17., 12.).offset(0., -1.5);
+                ui.p.stroke(screen, 3.2, 1.45, c.text);
+                ui.p.fill(rect(screen.x + 2.0, screen.y + 2., screen.w - 4., screen.h - 4.), 1.4, c.accent.alpha(0.22));
+                ui.p.fill(rect(r.cx() - 5., screen.bottom() + 2.6, 10., 1.45), 0.7, c.text);
+            })
+        }
         Island::Tray => return tray(f, st, ctx),
         Island::Status => {
             f.gap(6.0);

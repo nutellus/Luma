@@ -1,16 +1,16 @@
 Luma-Offline.exe
-Luma 0.9.0
+Luma 1.0.0
 --version passed
-Luma 0.9.0 | OK | ru | HTTPS=disabled
+Luma 1.0.0 | OK | ru | HTTPS=disabled
 --check passed
-Luma | DirectWrite | 20560 checks | OK
+Luma | DirectWrite | 27160 checks | OK
 --check-layout passed
 Luma.exe
-Luma 0.9.0
+Luma 1.0.0
 --version passed
-Luma 0.9.0 | OK | ru | HTTPS=manual-only
+Luma 1.0.0 | OK | ru | HTTPS=manual-only
 --check passed
-Luma | DirectWrite | 20560 checks | OK
+Luma | DirectWrite | 27160 checks | OK
 --check-layout passed
 Trial start under Wine, isolated profile (LUMA_TEST=1)
 Not implemented. (0x80004001)

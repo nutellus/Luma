@@ -137,10 +137,12 @@ impl Optics {
             let fold = fall((d - (1.9 + 1.5 * self.depth)) / 1.62);
             let reflect = fall((d - (2.75 + 2.1 * self.depth)) / 2.1);
             let intensity = 0.16 + 0.84 * sun;
-            let white = self.highlights * (intensity * (lip * 1.14 + fresnel * 0.17) + oblique * reflect * (0.07 + 0.26 * sun)) + lip * (0.048 + 0.065 * sun) * if dark { 1. } else { 1.62 };
+            let white = self.highlights * (intensity * (lip * 1.04 + fresnel * 0.16) + oblique * reflect * (0.07 + 0.26 * sun)) + lip * (0.048 + 0.065 * sun) * if dark { 1. } else { 1.62 };
             let shade = self.depth * (0.38 * fresnel + 0.91 * fold) * (1. - 0.64 * sun) * if dark { 0.20 } else { 0.26 };
-            let prism = if self.chroma { self.highlights * self.depth * reflect * (0.036 + 0.095 * oblique) } else { 0. };
-            let cool = (0.5 + 0.47 * nx - 0.33 * ny).clamp(0., 1.);
+            // Narrow spectral separation across the shoulder, most visible on a turn.
+            // Reuse the same falloffs and antialiased edge as the neutral reflection.
+            let prism = if self.chroma { self.highlights * self.depth * (reflect * (0.026 + 0.17 * oblique) + fold * oblique * 0.066) } else { 0. };
+            let cool = (0.5 + 0.38 * nx - 0.31 * ny + (reflect - fold) * 0.37).clamp(0., 1.);
             let sum = white + shade + prism;
             let norm = 1. / sum.max(1.);
             [(white + prism * (0.28 + 0.72 * cool) + shade * 0.23) * norm, (white + prism * 0.71 + shade * 0.11) * norm, (white + prism * (1. - 0.6 * cool) + shade * 0.05) * norm, sum.min(1.)]

@@ -1,9 +1,9 @@
-   Compiling smooth-shapes v0.9.0 (./crates/shapes)
-   Compiling smooth-core v0.9.0 (./crates/core)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.48s
-     Running unittests src/lib.rs (target/debug/build/smooth-core/42552a570487b397/out/smooth_core-42552a570487b397)
+   Compiling smooth-shapes v1.0.0 (./crates/shapes)
+   Compiling smooth-core v1.0.0 (./crates/core)
+    Finished `release` profile [optimized] target(s) in 1m 58s
+     Running unittests src/lib.rs (target/release/build/smooth-core/e441a2ccddbff8a3/out/smooth_core-e441a2ccddbff8a3)
 
-running 111 tests
+running 113 tests
 test agents::tests::a_helper_speaks_through_its_thread ... ok
 test agents::tests::each_state_has_its_meaning ... ok
 test agents::tests::it_is_not_done_while_something_goes_on ... ok
@@ -22,6 +22,8 @@ test config::tests::one_bad_value_costs_one_value ... ok
 test config::tests::round_trip ... ok
 test config::tests::tray_pins_keep_their_order_and_their_place_on_the_bar ... ok
 test config::tests::values_are_clamped ... ok
+test config::tool_tests::keep_custom_orders_and_validate_the_strip_color ... ok
+test config::tool_tests::layout_upgrade_runs_only_once ... ok
 test config::upgrade::migrate_once_preserving_preferences ... ok
 test config::upgrade::presets_keep_pins_and_permissions ... ok
 test config::upgrade_preserves_explicit_placement_choices ... ok
@@ -116,9 +118,9 @@ test usage::tests::reads_what_people_write ... ok
 test usage::tests::says_it_once ... ok
 test usage::tests::the_newest_reading_counts ... ok
 
-test result: ok. 111 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
-     Running tests/garbage.rs (target/debug/build/smooth-core/22fa621891d5e83b/out/garbage-22fa621891d5e83b)
+     Running tests/garbage.rs (target/release/build/smooth-core/c6600faccf6a51d9/out/garbage-c6600faccf6a51d9)
 
 running 6 tests
 test calendars ... ok
@@ -128,9 +130,9 @@ test releases ... ok
 test text_fields ... ok
 test typed_text ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.36s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
 
-     Running unittests src/lib.rs (target/debug/build/smooth-motion/b1a04cab1befa7e3/out/smooth_motion-b1a04cab1befa7e3)
+     Running unittests src/lib.rs (target/release/build/smooth-motion/536bcbedc15031cd/out/smooth_motion-536bcbedc15031cd)
 
 running 7 tests
 test tests::arrives_and_overshoots_as_configured ... ok
@@ -141,9 +143,9 @@ test tests::the_wave_starts_at_the_pointer ... ok
 test tests::velocity_is_the_derivative ... ok
 test transition_tests::opening_is_legible_in_between_and_quick_to_settle ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
-     Running unittests src/lib.rs (target/debug/build/smooth-shapes/a2d0d05865a9130e/out/smooth_shapes-a2d0d05865a9130e)
+     Running unittests src/lib.rs (target/release/build/smooth-shapes/65a831a3925f62df/out/smooth_shapes-65a831a3925f62df)
 
 running 12 tests
 test color::tests::a_dull_colour_becomes_readable_and_keeps_its_hue ... ok
@@ -159,7 +161,7 @@ test optics::tests::rail_masks_and_gpu_transform_match_the_reference ... ok
 test optics::tests::reflection_tracks_both_edges_and_respects_reduced_motion ... ok
 test optics::tests::small_tiles_are_premultiplied ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
 
    Doc-tests smooth_core
 

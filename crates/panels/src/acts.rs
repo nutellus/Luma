@@ -93,6 +93,17 @@ impl App {
                 v.retain(|p| *p != id);
                 self.set(|c| c.bar.pins = Some(v));
             }
+            Act::StartTab(tab) => {
+                if self.panel() == Some(&What::Start) && crate::views::start::tabs(&self.st).contains(&tab) {
+                    self.st.start_tab = tab;
+                    self.show_focus(None);
+                    self.set_field(Some(Field::Search));
+                    if tab == StartTab::Recent {
+                        jobs::recent(&self.link);
+                    }
+                    self.dirty |= topic::SEARCH;
+                }
+            }
             Act::StartPin(id, on) => {
                 let mut v = crate::views::start::pinned(&self.st);
                 v.retain(|p| *p != id);
@@ -138,14 +149,25 @@ impl App {
                     self.say(tr("Windows did not allow it"), "");
                 }
             }
+            Act::CycleLayout => {
+                if !smooth_platform::desktop::cycle() {
+                    self.say(tr("Keyboard layout"), tr("Use Win + Space to change the input language"));
+                }
+                self.after(Tick::Layout, 45);
+            }
+            Act::ToggleDesktop => {
+                if !self.desktop_busy {
+                    self.close(false);
+                    self.desktop_busy = true;
+                    let reply = self.link.clone();
+                    util::thread("desktop", move || reply.send(jobs::Msg::DesktopDone(smooth_platform::desktop::toggle().is_ok())));
+                }
+            }
             Act::Window(h) => {
                 self.close(false);
                 wins::activate(h);
             }
-            Act::CloseWindow(h) => {
-                wins::close(h);
-                self.after(Tick::Windows, 200);
-            }
+            Act::CloseWindow(h) => self.request_close(h),
 
             Act::Media(c) => {
                 if c == media::Cmd::Toggle {

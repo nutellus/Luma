@@ -13,13 +13,19 @@ fn grid(n: usize, ctx: Ctx) -> (usize, f32, f32) {
     let room = (ctx.w * 0.86 - 2.0 * PAD, ctx.h * 0.74 - 2.0 * PAD);
     let tile = |cols: usize| (room.0 / cols as f32).min(330.0).min((room.1 / n.div_ceil(cols) as f32 - HEAD) * 1.6);
     // As big as possible while everything fits. Several ways to do that: rather wide than tall, and full rows.
-    let most = (1..=n.min(9)).map(tile).fold(0.0, f32::max);
+    // Let crowded and high-DPI screens use extra columns when nine
+    // columns would leave too little room for an independent close target.
+    let mut limit = n.min(9);
+    if tile(limit) < 54. {
+        limit = n.min(((room.0 / 44.) as usize).max(limit));
+    }
+    let most = (1..=limit).map(tile).fold(0.0, f32::max);
     let shape = |cols: usize| {
         let rows = n.div_ceil(cols);
         let wide = cols as f32 * most / (rows as f32 * (most / 1.6 + HEAD));
         (wide / 2.2).ln().abs() + 0.3 * (cols * rows - n) as f32
     };
-    let cols = (1..=n.min(9)).filter(|c| tile(*c) > most - 0.5).min_by(|a, b| shape(*a).total_cmp(&shape(*b))).unwrap_or(1);
+    let cols = (1..=limit).filter(|c| tile(*c) > most - 0.5).min_by(|a, b| shape(*a).total_cmp(&shape(*b))).unwrap_or(1);
     (cols, most, most / 1.6 + HEAD)
 }
 
@@ -33,6 +39,9 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     ((cols as f32 * w + 2.0 * PAD).max(260.0), n.div_ceil(cols) as f32 * h + 2.0 * PAD + filter)
 }
 
+fn close_rect(r: smooth_core::Rect) -> smooth_core::Rect {
+    rect(r.right() - 28., r.y + 3., 25., 24.)
+}
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
@@ -58,17 +67,35 @@ pub fn draw(ui: &mut Ui) {
         let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
         s.glow = None;
-        let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
-        ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
-        t.cut_left(7.0);
-        if i < 9 {
+        // A separate hit rectangle above the thumbnail. DWM owns the pixels below it.
+        if r.w < 31. || r.h < 27. {
+            continue;
+        }
+        let x = close_rect(r);
+        let (cx, cy) = (x.cx(), x.cy());
+        ui.p.circle(cx, cy, 10., c.card);
+        for d in [-3.6, 3.6] {
+            ui.p.segment((cx - 3.6, cy - d), (cx + 3.6, cy + d), 1.45, c.text);
+        }
+        ui.spot(x, &format!("{} · {}", tr("Close window"), win.title), 12., Act::CloseWindow(*hwnd));
+        let mut t = rect(r.x + 10.0, r.y + 5.0, (r.w - 40.).max(0.), 22.0);
+        if t.w >= 26. {
+            ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
+            t.cut_left(7.0);
+        }
+        if i < 9 && t.w >= 56. {
             ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
         }
-        ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+        if t.w > 12. {
+            ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+        }
+        if r.h <= 38. {
+            continue;
+        }
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
         ui.p.fill(shot, 11.0, c.card);
         if win.minimized {
-            ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
+            ui.picture(&IconRef::App(id), shot.center(48f32.min(shot.h), 48f32.min(shot.h)));
         } else {
             ui.out.thumbs.push((*hwnd, shot));
         }
@@ -87,6 +114,18 @@ mod tests {
                 assert!(cols as f32 * tw + 2.0 * PAD <= w && n.div_ceil(cols) as f32 * th + 2.0 * PAD <= h * 0.8, "{n} on {w}x{h}");
                 assert!(tw > 40.0, "{n} on {w}x{h}: {tw}");
             }
+        }
+    }
+
+    #[test]
+    fn close_button_sits_above_the_live_surface() {
+        for n in [1, 6, 9, 38, 57, 84, 108] {
+            let ctx = Ctx { apps: 0, monitor: 0, w: 1366., h: 768. };
+            let (_, w, h) = grid(n, ctx);
+            let tile = rect(0., 0., w, h).inset(4., 4.);
+            let x = close_rect(tile);
+            assert!(x.x >= tile.x && x.right() <= tile.right() && x.y >= tile.y && x.bottom() <= tile.bottom());
+            assert!(x.bottom() < tile.y + 30.);
         }
     }
 

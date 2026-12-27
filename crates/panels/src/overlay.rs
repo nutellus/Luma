@@ -350,7 +350,7 @@ impl Overlay {
             let brush = c.CreateLinearGradientBrush()?;
             brush.SetStartPoint(Vector2 { X: 0., Y: 0. })?;
             brush.SetEndPoint(Vector2 { X: 1., Y: 0. })?;
-            for (at, color) in layout::Lane::stops(&st.pal) {
+            for (at, color) in layout::Lane::stops(&st.pal, &st.cfg.look.strip_color) {
                 brush.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, smooth_compose::glass::ui_color(color))?)?;
             }
             self.base.SetSize(Vector2 { X: self.m.w as f32, Y: self.lane.pixels as f32 })?;

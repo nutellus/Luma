@@ -1,0 +1,12 @@
+start tab targets inside bounds and separate [640.0, 284.0]
+start-all tab targets inside bounds and separate [640.0, 376.0]
+start-recent tab targets inside bounds and separate [640.0, 284.0]
+start-empty tab targets inside bounds and separate [640.0, 284.0]
+Standard bar has layout indicator, Show desktop is opt-in
+Alt+Tab Изображения close button independent of title and preview 25 24
+Alt+Tab Калькулятор close button independent of title and preview 25 24
+Alt+Tab cargo build close button independent of title and preview 25 24
+Alt+Tab ~/projects close button independent of title and preview 25 24
+Alt+Tab Список вещей close button independent of title and preview 25 24
+Alt+Tab Рецепты close button independent of title and preview 25 24
+Alt+Tab Идеи для сада close button independent of title and preview 25 24

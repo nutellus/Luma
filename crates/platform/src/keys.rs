@@ -186,7 +186,7 @@ impl Machine {
         }
         if on.switching && self.alt {
             self.alt_kept = true;
-            return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchKey(vk)) };
+            return Verdict { swallow: true, mask: false, key: (down && !(was && v == VK_DELETE)).then_some(Key::SwitchKey(vk)) };
         }
         if self.win {
             if !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize] {
@@ -370,6 +370,13 @@ mod tests {
         // Nothing else is touched when only this is on.
         let v = run(&mut Machine::default(), &On { win: false, ..ALL }, &[(LWIN, true), (0x33, true), (0x33, false), (LWIN, false)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
+    }
+    #[test]
+    fn held_delete_closes_only_one_window() {
+        let v = run(&mut Machine::default(), &On { switching: true, ..ALL }, &[(ALT, true), (VK_DELETE.0, true), (VK_DELETE.0, true), (VK_DELETE.0, false), (VK_DELETE.0, true)]);
+        assert_eq!(v[1].key, Some(Key::SwitchKey(VK_DELETE.0)));
+        assert!(v[2].swallow && v[2].key.is_none());
+        assert_eq!(v[4].key, v[1].key);
     }
     #[test]
     fn alt_tab() {

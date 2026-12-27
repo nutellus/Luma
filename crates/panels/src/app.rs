@@ -32,6 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
     Minute,
+    Layout,
     Second,
     Stats,
     /// Something the pill shows has run out.
@@ -195,6 +196,7 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
+    pub desktop_busy: bool,
     // What was copied; see `clips`.
     pub clip_epoch: u64,
     pub pasting: Option<crate::clips::Pasting>,
@@ -293,6 +295,7 @@ impl App {
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
+            desktop_busy: false,
             clip_epoch: 0,
             pasting: None,
             flight: None,
@@ -354,6 +357,14 @@ impl App {
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
+        // Only sample the active language while the widget is actually rendered.
+        if self.layout_visible() {
+            if !self.waiting(Tick::Layout) {
+                self.after(Tick::Layout, 0);
+            }
+        } else {
+            self.cancel(Tick::Layout);
+        }
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
@@ -406,8 +417,22 @@ impl App {
         }
     }
 
+    fn layout_visible(&self) -> bool {
+        self.visible
+            && !self.game
+            && self.st.cfg.bar.order.contains(&Island::Keyboard)
+            && self.screens.iter().any(|s| s.side == Side::Here && !self.covered.contains(&s.m.id) && s.island(Island::Keyboard).is_some())
+    }
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::Layout => {
+                if self.layout_visible() {
+                    if self.st.keyboard.refresh() {
+                        self.dirty |= topic::KEYBOARD;
+                    }
+                    self.after(Tick::Layout, 420);
+                }
+            }
             Tick::Minute => {
                 self.st.now = util::local_now();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
@@ -754,6 +779,13 @@ impl App {
                     self.key(k)
                 }
             }
+            Msg::DesktopDone(ok) => {
+                self.desktop_busy = false;
+                if !ok {
+                    self.say(tr("Could not show the desktop"), tr("Try Win + D"));
+                }
+                self.after(Tick::Windows, 80);
+            }
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
@@ -814,6 +846,9 @@ impl App {
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, if self.game { 500 } else { 40 }),
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
+                if self.layout_visible() {
+                    self.after(Tick::Layout, 20);
+                }
                 self.after(Tick::Look, 30);
             }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
@@ -910,8 +945,10 @@ impl App {
                 self.dirty |= topic::APPS | topic::STATS;
             }
             Msg::Recent(v) => {
-                st.recent = v;
-                self.dirty |= topic::SEARCH;
+                if st.cfg.search.recent && st.start_tab == StartTab::Recent && self.panel() == Some(&What::Start) {
+                    self.st.recent = v;
+                    self.dirty |= topic::SEARCH;
+                }
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
@@ -1132,6 +1169,7 @@ impl App {
         let _ = self.to.light.send(power::Cmd::Refresh);
     }
     pub fn start_over(&mut self) {
+        self.clear_switch();
         if matches!(self.grab, crate::input::Grab::Settings(_)) {
             win::capture(None);
             self.let_go();
@@ -1270,6 +1308,7 @@ impl App {
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        self.sync_switcher();
         self.activated();
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
@@ -1521,6 +1560,9 @@ impl App {
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
         let fresh = self.panel() != Some(&what);
+        if fresh && self.panel() == Some(&What::Switcher) {
+            self.clear_switch();
+        }
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
@@ -1565,9 +1607,8 @@ impl App {
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
-                if self.st.cfg.search.recent {
-                    jobs::recent(&self.link);
-                }
+                self.st.start_tab = StartTab::Quick;
+                self.st.recent.clear();
             }
             What::Clips => self.open_clips(),
             What::Home => {
@@ -1612,6 +1653,9 @@ impl App {
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
+        if self.panel() == Some(&What::Switcher) {
+            self.clear_switch();
+        }
         if matches!(self.grab, crate::input::Grab::Settings(_)) {
             win::capture(None);
             self.let_go();

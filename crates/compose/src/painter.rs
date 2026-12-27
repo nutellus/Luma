@@ -392,6 +392,29 @@ impl<'a> Painter<'a> {
         if !self.sees(a) {
             return;
         }
+        if self.gfx.shared.icons.is_none() {
+            let (x, y) = (a.cx(), a.cy());
+            let pen = (size * 0.095).max(1.);
+            match glyph as u32 {
+                0xE721 => {
+                    self.arc(x - 0.09 * size, y - 0.09 * size, 0.305 * size, pen, 0., 1., col);
+                    self.segment((x + 0.13 * size, y + 0.13 * size), (x + 0.405 * size, y + 0.405 * size), pen, col);
+                    return;
+                }
+                0xE72E => {
+                    self.arc(x, y - 0.1 * size, 0.22 * size, pen, 0.75, 1.25, col);
+                    self.stroke(rect(x - 0.34 * size, y - 0.095 * size, size * 0.68, size * 0.48), size * 0.08, pen, col);
+                    self.circle(x, y + 0.14 * size, 0.06 * size, col);
+                    return;
+                }
+                0xE7E8 => {
+                    self.arc(x, y + size * 0.045, size * 0.365, pen, 0.105, 0.895, col);
+                    self.segment((x, y - 0.42 * size), (x, y - 0.04 * size), pen, col);
+                    return;
+                }
+                _ => {}
+            }
+        }
         let Some(b) = self.brush(col) else { return };
         unsafe {
             let Ok(f) = self.gfx.shared.format(size, 400, Align::Center, false, true) else { return };

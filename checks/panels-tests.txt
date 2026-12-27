@@ -1,9 +1,11 @@
 
-running 40 tests
+running 44 tests
 test app::activity_tests::idle_mode_preserves_user_deadlines_and_recovery ... ok
 test app::demand_tests::hidden_ai_is_not_polled ... ok
+test input::closing_windows_preserves_selection_even_when_filtered ... ok
 test input::tests::switcher_ignores_still_cursor_until_it_moves ... ok
 test input::tests::win_b_skips_controls_and_hidden_icons ... ok
+test layout::lane::free_edge_is_opaque_and_legible_in_both_themes ... ok
 test layout::lane::tests::browser_restores_its_bottom_controls ... ok
 test layout::lane::tests::occupied_edge_dodges_even_if_shell_reports_free_space ... ok
 test layout::lane::tests::outer_and_inner_corners_share_a_center ... ok
@@ -33,7 +35,9 @@ test vault::tests::profile_omits_personal_fields ... ok
 test views::bar::tests::codes_are_split_in_half ... ok
 test views::quick::brightness_never_controls_a_different_screen ... ok
 test views::quick::tests::mixer_keeps_volume_and_tray_in_place ... ok
+test views::start::quick_access_is_separate_from_tab_visibility_and_taskbar_pins ... ok
 test views::switcher::tests::any_number_of_windows_fits_the_screen ... ok
+test views::switcher::tests::close_button_sits_above_the_live_surface ... ok
 test views::switcher::tests::wide_rather_than_tall ... ok
 test views::tests::only_the_list_changes_under_the_same_chrome ... ok
 test views::widgets::tests::preview_has_no_controls_for_ambiguous_disabled_or_read_only_sessions ... ok
@@ -41,5 +45,5 @@ test views::widgets::tests::preview_reserves_one_row_per_app_and_respects_screen
 test views::widgets::tests::preview_targets_the_owner_even_when_paused ... ok
 test views::widgets::tests::shared_executable_does_not_target_another_profile ... ok
 
-test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
 

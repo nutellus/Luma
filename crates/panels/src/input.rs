@@ -28,6 +28,7 @@ pub enum Grab {
         slot: Slot,
         place: Place,
         label: String,
+        target: Option<isize>,
         button: Button,
         x: f32,
         y: f32,
@@ -497,7 +498,7 @@ impl App {
                     self.squeeze(n, slot, true);
                 }
                 self.feel(n, slot, place, Some((x, y)));
-                Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: spot.drag.clone(), take: spot.take }
+                Grab::Press { win: h, slot, place, label: spot.label.clone(), target: window_target(&spot.act), button, x, y, drag: spot.drag.clone(), take: spot.take }
             }
         };
     }
@@ -546,13 +547,13 @@ impl App {
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
         match grab {
-            Grab::Press { win, slot, place, label, button: b, .. } if win == h && b == button => {
+            Grab::Press { win, slot, place, label, target, button: b, .. } if win == h && b == button => {
                 self.squeeze(n, slot, false);
                 self.feel(n, slot, place, None);
                 let hit = self.screens[n].hit(&self.st, x, y);
                 let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
                 // The page may have changed in the meantime; then this is a different button.
-                if hit != Some((slot, Some(place))) || spot.label != label {
+                if hit != Some((slot, Some(place))) || spot.label != label || window_target(&spot.act) != target {
                     return;
                 }
                 let at = At { monitor, slot, from, x, y };
@@ -920,6 +921,10 @@ impl App {
                 return;
             }
             _ if self.clips_key(k, ctrl) => return,
+            VK_TAB if ctrl && !menu && !searching && self.panel() == Some(&What::Start) => {
+                let t = crate::views::start::next_tab(&self.st, shift);
+                return self.act(Act::StartTab(t), self.keyboard());
+            }
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
@@ -1164,7 +1169,7 @@ impl App {
                 self.volume_shown();
             }
             Key::Switch(back) => {
-                if self.st.switch.is_empty() {
+                if self.switch_all.is_empty() {
                     self.windows();
                     self.switch_all = self.st.wins.iter().map(|w| w.hwnd).collect();
                     self.st.switch = self.switch_all.clone();
@@ -1197,13 +1202,42 @@ impl App {
             self.open(What::Switcher, Some(self.here()), None);
         }
     }
-    pub fn end_switch(&mut self) {
+    pub fn request_close(&mut self, h: isize) {
+        if let Some(w) = self.st.wins.iter().find(|w| w.hwnd == h) {
+            wins::close_if_owner(h, w.pid);
+            self.after(Tick::Windows, 200);
+        }
+    }
+    /// Close is asynchronous. A save dialog, cancellation or UIPI can keep
+    /// the original window alive. Reconcile only after enumerating Windows.
+    pub fn sync_switcher(&mut self) {
+        if self.switch_all.is_empty() {
+            return;
+        }
+        let live = |h: &isize| self.st.owner.contains_key(h);
+        let before = self.switch_all.len();
+        self.switch_all.retain(live);
+        if before == self.switch_all.len() {
+            return;
+        }
+        if self.switch_all.is_empty() {
+            return self.end_switch();
+        }
+        retain_selection(&mut self.st.switch, &mut self.st.selected, live);
+        self.switch_cursor = Some(self.pointer());
+        self.dirty |= topic::VIEW;
+    }
+    pub fn clear_switch(&mut self) {
         self.cancel(Tick::Switcher);
         keys::SWITCHING.store(false, Relaxed);
         self.st.switch.clear();
         self.switch_all.clear();
+    }
+    pub fn end_switch(&mut self) {
         if self.panel() == Some(&What::Switcher) {
             self.close(false);
+        } else {
+            self.clear_switch();
         }
     }
     fn switch_key(&mut self, k: VIRTUAL_KEY) {
@@ -1215,11 +1249,7 @@ impl App {
             VK_UP | VK_DOWN => return self.go_switcher(if k == VK_UP { -1.0 } else { 1.0 }),
             VK_DELETE => {
                 if let Some(h) = self.st.switch.get(self.st.selected).copied() {
-                    wins::close(h);
-                    self.st.switch.retain(|x| *x != h);
-                    self.switch_all.retain(|x| *x != h);
-                    self.st.selected = self.st.selected.min(self.st.switch.len().saturating_sub(1));
-                    self.dirty |= topic::VIEW;
+                    self.request_close(h);
                 }
                 return;
             }
@@ -1245,8 +1275,9 @@ impl App {
     fn go_switcher(&mut self, dy: f32) {
         let Some((n, slot)) = self.front() else { return };
         let Some(s) = self.screens[n].surface(slot) else { return };
-        let Some(here) = s.page.out.spots.get(self.st.selected).map(|s| s.r) else { return };
-        let best = s.page.out.spots.iter().enumerate().filter(|(_, s)| (s.r.y - here.y) * dy > 1.0).min_by(|a, b| {
+        let tiles = || s.page.out.spots.iter().filter(|s| matches!(s.act, Act::Window(_)));
+        let Some(here) = tiles().nth(self.st.selected).map(|s| s.r) else { return };
+        let best = tiles().enumerate().filter(|(_, s)| (s.r.y - here.y) * dy > 1.0).min_by(|a, b| {
             let d = |r: &Rect| (r.y - here.y).abs() * 10.0 + (r.cx() - here.cx()).abs();
             d(&a.1.r).total_cmp(&d(&b.1.r))
         });
@@ -1379,4 +1410,29 @@ mod tests {
         assert_eq!(origin, None);
         assert!(pointer_moved(&mut origin, (500, 300)));
     }
+}
+
+fn window_target(act: &Act) -> Option<isize> {
+    match act {
+        Act::Window(h) | Act::CloseWindow(h) => Some(*h),
+        _ => None,
+    }
+}
+
+fn retain_selection(handles: &mut Vec<isize>, selected: &mut usize, live: impl Fn(&isize) -> bool) {
+    let current = handles.get(*selected).copied();
+    handles.retain(live);
+    *selected = current.and_then(|h| handles.iter().position(|w| *w == h)).unwrap_or_else(|| (*selected).min(handles.len().saturating_sub(1)));
+}
+#[test]
+fn closing_windows_preserves_selection_even_when_filtered() {
+    let (mut h, mut s) = (vec![11, 13, 17, 19], 2);
+    retain_selection(&mut h, &mut s, |_| true);
+    assert_eq!(h[s], 17);
+    retain_selection(&mut h, &mut s, |w| *w != 11);
+    assert_eq!(h[s], 17);
+    retain_selection(&mut h, &mut s, |w| *w != 17);
+    assert_eq!(h[s], 19);
+    retain_selection(&mut h, &mut s, |_| false);
+    assert!(h.is_empty() && s == 0);
 }

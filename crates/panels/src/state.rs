@@ -45,6 +45,12 @@ pub enum What {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartTab {
+    Quick,
+    Catalog,
+    Recent,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quick {
     Main,
     Tray,
@@ -163,6 +169,7 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
+    StartTab(StartTab),
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -172,6 +179,8 @@ pub enum Act {
     EndProcess(u32),
     Window(isize),
     CloseWindow(isize),
+    CycleLayout,
+    ToggleDesktop,
     Media(os::media::Cmd),
     Timer(i64),
     Focus,
@@ -328,6 +337,8 @@ pub struct State {
     pub owner: HashMap<isize, String>,
     pub names: HashMap<String, String>,
     pub active: isize,
+    pub keyboard: os::desktop::InputLayout,
+    pub start_tab: StartTab,
     pub attention: HashSet<isize>,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
@@ -419,6 +430,8 @@ impl State {
             owner: Default::default(),
             names: Default::default(),
             active: 0,
+            keyboard: Default::default(),
+            start_tab: StartTab::Quick,
             attention: Default::default(),
             agents: None,
             tasks: vec![],

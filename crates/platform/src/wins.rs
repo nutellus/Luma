@@ -112,7 +112,7 @@ fn process_aumid(pid: u32) -> Option<String> {
         r.is_ok().then(|| text(&b))
     }
 }
-fn owner_of(h: HWND) -> Owner {
+fn app_pid(h: HWND) -> u32 {
     unsafe {
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
@@ -122,8 +122,12 @@ fn owner_of(h: HWND) -> Owner {
                 GetWindowThreadProcessId(c, Some(&mut pid));
             }
         }
-        Owner { aumid: window_aumid(h).or_else(|| process_aumid(pid)).unwrap_or_default(), exe: process_path(pid).unwrap_or_default(), pid }
+        pid
     }
+}
+fn owner_of(h: HWND) -> Owner {
+    let pid = app_pid(h);
+    Owner { aumid: window_aumid(h).or_else(|| process_aumid(pid)).unwrap_or_default(), exe: process_path(pid).unwrap_or_default(), pid }
 }
 
 impl Lister {
@@ -297,6 +301,12 @@ pub fn minimize(h: isize) {
         if !ShowWindowAsync(hwnd(h), SW_MINIMIZE).as_bool() {
             let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_MINIMIZE as usize), LPARAM(0));
         }
+    }
+}
+/// Only request a normal close if the handle still belongs to the displayed app.
+pub fn close_if_owner(h: isize, expected: u32) {
+    if expected != 0 && app_pid(hwnd(h)) == expected {
+        close(h)
     }
 }
 pub fn close(h: isize) {
@@ -563,6 +573,28 @@ pub fn describe(exe: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn request_targets_the_same_process_and_allows_cancellation() {
+        // A private message-only window. Never activate, close or enumerate
+        // the user's applications in this test.
+        unsafe {
+            let w = CreateWindowExW(WINDOW_EX_STYLE::default(), w!("STATIC"), w!("Luma test"), WINDOW_STYLE::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap();
+            let h = id(w);
+            let owner = std::process::id();
+            let mut msg = MSG::default();
+            let mut take = || PeekMessageW(&mut msg, Some(w), WM_SYSCOMMAND, WM_SYSCOMMAND, PM_REMOVE).as_bool().then_some(msg.wParam.0);
+            close_if_owner(h, owner + 1);
+            close_if_owner(h, 0);
+            assert_eq!(take(), None);
+            close_if_owner(h, owner);
+            assert_eq!(take(), Some(SC_CLOSE as usize));
+            assert_eq!(take(), None);
+            // The recipient is free to discard this request and stay open.
+            assert!(exists(h));
+            DestroyWindow(w).unwrap();
+        }
+    }
 
     #[test]
     fn a_program_windows_never_saw_as_a_game_is_not_listed() {

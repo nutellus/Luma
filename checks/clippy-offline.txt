@@ -1,3 +1,5 @@
-    Checking luma-panels v0.9.0 (./crates/panels)
-    Checking luma v0.9.0 (./runtime)
-    Finished `release` profile [optimized] target(s) in 3.08s
+    Checking smooth-platform v1.0.0 (./crates/platform)
+    Checking smooth-compose v1.0.0 (./crates/compose)
+    Checking luma-panels v1.0.0 (./crates/panels)
+    Checking luma v1.0.0 (./runtime)
+    Finished `release` profile [optimized] target(s) in 43.01s

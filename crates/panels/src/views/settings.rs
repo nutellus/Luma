@@ -42,7 +42,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 17., 600, c.text);
-    ui.right("0.9", top.inset(9., 0.), 12., 500, c.faint);
+    ui.right("1.0", top.inset(9., 0.), 12., 500, c.faint);
     nav.cut_top(5.0);
     let exit = nav.cut_bottom(36.0).inset(0., 2.);
     ui.button(exit, Some(g::SIGN_OUT), tr("Exit Luma"), Kind::Normal, Act::Quit).tip = Some(tr("Restore Windows taskbar").into());
@@ -234,6 +234,8 @@ macro_rules! picks {
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
+        Island::Keyboard => tr("Keyboard layout"),
+        Island::Desktop => tr("Show desktop"),
         Island::Tray => tr("Tray icons"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
@@ -313,6 +315,8 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Pause in full screen"), tr("Hide on all screens and pause background tasks"), cfg.games.any_fullscreen, |c| c.games.any_fullscreen ^= true);
             }
             l.section(tr("Islands"));
+            l.toggle(tr("Keyboard layout"), tr("Click the language to switch layouts"), cfg.bar.order.contains(&Island::Keyboard), |c| c.bar.toggle_widget(Island::Keyboard));
+            l.toggle(tr("Show desktop"), tr("Click again to restore the windows"), cfg.bar.order.contains(&Island::Desktop), |c| c.bar.toggle_widget(Island::Desktop));
             l.button(tr("Widgets"), tr("Widget order and visibility"), tr("Customise"), Act::Open(What::Settings(Page::Widgets)));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             if cfg.bar.order.contains(&Island::Disk) {
@@ -348,8 +352,9 @@ fn rows(l: &mut List, p: Page) {
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
-            l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
-            l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            l.note(tr("Start opens Quick access. Use + in All apps to pin an app. Ctrl + Tab changes tabs."));
+            l.toggle(tr("Recent files tab"), "", cfg.search.recent, |c| c.search.recent ^= true);
+            l.toggle(tr("All apps tab"), tr("Search still finds every app"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }
@@ -645,6 +650,7 @@ fn glass_panel(l: &mut List, st: &State) {
         "",
         &[("Liquid Glass", !solid && look.liquid, material(true)), (tr("Frosted"), !solid && !look.liquid, material(false)), (tr("Solid"), solid, Rc::new(|c| c.look.glass = Glass::Solid))],
     );
+    strip_colors(l);
     if !st.look.transparency {
         l.note(tr("Transparency effects are off in Windows."));
     }
@@ -796,4 +802,32 @@ fn panel_style(l: &mut List, cfg: &Config) {
         l.range(tr("Glass intensity"), cfg.look.intensity, format!("{:.0}%", 100. * cfg.look.intensity), Slide::Intensity);
     }
     l.button(tr("Glass and colour"), "", tr("Customise"), Act::Open(What::Settings(Page::Glass)));
+}
+
+/// The miniature uses the exact stops used by the compositor.
+fn strip_colors(l: &mut List) {
+    use smooth_core::color::Color;
+    let st = l.ui.st;
+    let cur = &st.cfg.look.strip_color;
+    let choices = [("", tr("Accent")), ("#689eff", tr("Blue")), ("#ac80ff", tr("Violet")), ("#fa72ad", tr("Pink")), ("#ffa04f", tr("Amber")), ("#47d6be", tr("Mint")), ("plain", tr("No gradient"))];
+    let Some(q) = l.row(tr("Gradient under windows"), tr("Only in the free space by the panel"), 220.) else { return };
+    let c = l.ui.c;
+    let sample = rect(q.right() - 215., q.cy() + 10., 209., 8.);
+    l.ui.p.fill_gradient(sample, 4., &crate::layout::Lane::stops(&st.pal, cur), true);
+    for (i, (hex, name)) in choices.into_iter().enumerate() {
+        let r = rect(sample.x - 2. + i as f32 * 31., q.cy() - 21., 27., 27.);
+        let (x, y) = (r.cx(), r.cy());
+        let on = hex == cur;
+        let fill = Color::parse(hex).unwrap_or(if hex == "plain" { c.track } else { c.accent });
+        l.ui.p.circle(x, y, 9.5, fill);
+        if hex == "plain" {
+            l.ui.p.segment((x - 5., y + 5.), (x + 5., y - 5.), 1.8, c.dim);
+        } else if hex.is_empty() {
+            l.ui.center("A", r, 11., 600, c.on_accent);
+        }
+        if on {
+            l.ui.p.ring(x, y, 12., 1.7, 1., c.text, c.text);
+        }
+        l.ui.spot(r, name, 13., Act::Set(Rc::new(move |c| c.look.strip_color = hex.to_owned()))).role = Role::Radio(on);
+    }
 }

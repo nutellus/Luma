@@ -20,12 +20,39 @@ pub fn pinned(st: &State) -> Vec<String> {
         None => st.pins().to_vec(),
     }
 }
-/// The apps listed below the pins.
-fn listed(st: &State) -> &[smooth_platform::apps::App] {
+/// The tab is deliberately session state. Opening Start always returns to Quick.
+pub fn tabs(st: &State) -> Vec<StartTab> {
+    let mut list = vec![StartTab::Quick];
     if st.cfg.search.all_apps {
-        &st.apps
-    } else {
-        &[]
+        list.push(StartTab::Catalog);
+    }
+    if st.cfg.search.recent {
+        list.push(StartTab::Recent);
+    }
+    list
+}
+pub fn next_tab(st: &State, back: bool) -> StartTab {
+    let list = tabs(st);
+    let at = list.iter().position(|tab| *tab == st.start_tab).unwrap_or_default();
+    list[(at + if back { list.len() - 1 } else { 1 }) % list.len()]
+}
+fn title(tab: StartTab) -> &'static str {
+    match tab {
+        StartTab::Quick => tr("Quick access"),
+        StartTab::Catalog => tr("All apps"),
+        StartTab::Recent => tr("Recent"),
+    }
+}
+const SELECTOR: f32 = 38.;
+fn columns(width: f32) -> usize {
+    ((width / 92.) as usize).clamp(1, COLS)
+}
+fn content_height(st: &State, width: f32) -> f32 {
+    let cols = columns(width);
+    match st.start_tab {
+        StartTab::Quick => st.cfg.bar.start_pins.as_deref().unwrap_or_else(|| st.pins()).len().div_ceil(cols).max(1) as f32 * TILE,
+        StartTab::Catalog => st.apps.len().div_ceil(cols).max(1) as f32 * TILE,
+        StartTab::Recent => ((st.recent.len().min(6).div_ceil(2) as f32) * 50.).max(TILE),
     }
 }
 fn searching(st: &State) -> bool {
@@ -39,12 +66,10 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         let list = st.results.iter().take(ROWS).map(|h| CARD + h.more.len() as f32 * LINE).fold(list, f32::max);
         return (800.0f32.min(ctx.w - 24.0), PAD + 48.0 + 12.0 + list + 12.0 + 20.0 + PAD);
     }
-    let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
-    let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
-    // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
-    let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + 2.4 * TILE };
-    let list = 30.0 + pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
-    (640.0, (PAD + 48.0 + 12.0 + list + 10.0 + 40.0 + PAD).min(ctx.h - 24.0))
+    let width = 640.0f32.min(ctx.w - 24.);
+    let list = content_height(st, width - 2. * PAD).min(3.35 * TILE);
+    let chrome = 2. * PAD + 48. + 12. + SELECTOR + 8. + 10. + 40.;
+    (width, (chrome + list).min(ctx.h - 24.))
 }
 
 pub fn draw(ui: &mut Ui) {
@@ -58,11 +83,15 @@ pub fn draw(ui: &mut Ui) {
     }
     let mut foot = a.cut_bottom(40.0);
     a.cut_bottom(10.0);
-    let list = 30.0
-        + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
-        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
-    ui.out.body = Some((a, list));
+    let opts = tabs(st).into_iter().map(|tab| (title(tab).into(), tab == st.start_tab, Act::StartTab(tab))).collect::<Vec<_>>();
+    let row = a.cut_top(SELECTOR);
+    if opts.len() > 1 {
+        ui.segments(row, &opts);
+    } else {
+        ui.text(title(StartTab::Quick), row.inset(6., 0.), 14., 600, c.text);
+    }
+    a.cut_top(8.);
+    ui.out.body = Some((a, content_height(st, a.w)));
 
     let me = foot.cut_left(260.0);
     let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
@@ -82,14 +111,6 @@ pub fn draw(ui: &mut Ui) {
         ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
     }
 }
-fn recent(st: &State) -> usize {
-    if st.cfg.search.recent {
-        st.recent.len().min(6)
-    } else {
-        0
-    }
-}
-
 fn tile(ui: &mut Ui, r: Rect, id: &str) {
     let name = ui.st.app_name(id);
     let q = r.inset(4.0, 3.0);
@@ -99,39 +120,74 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
     ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
 }
 
+/// Catalog tiles have a small, independent target in the top right. Later
+/// spots win hit testing. Clicking the pin never launches the app.
+fn pin(ui: &mut Ui, r: Rect, id: &str, on: bool) {
+    let b = rect(r.right() - 27., r.y + 2., 26., 26.);
+    let (x, y) = b.center_point();
+    let c = ui.c;
+    let hint = if on { tr("Unpin from Start") } else { tr("Pin to Start") };
+    let label = format!("{} · {}", hint, ui.st.app_name(id));
+    let s = ui.spot(b, &label, 12., Act::StartPin(id.to_owned(), !on));
+    s.tip = Some(hint.into());
+    ui.p.circle(x, y, 9., if on { c.accent } else { c.card });
+    if on {
+        ui.p.segment((x - 4., y), (x - 1., y + 3.), 1.6, c.on_accent);
+        ui.p.segment((x - 1., y + 3.), (x + 4.5, y - 3.), 1.6, c.on_accent);
+    } else {
+        ui.p.segment((x - 4., y), (x + 4., y), 1.35, c.dim);
+        ui.p.segment((x, y - 4.), (x, y + 4.), 1.35, c.dim);
+    }
+}
+
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
-    ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-    let pins = pinned(st);
-    if pins.is_empty() {
-        ui.text(tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.faint);
-    }
-    for row in pins.chunks(COLS) {
-        for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, id);
-        }
-    }
-    if recent(st) > 0 {
-        ui.text(tr("Recent"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-        for row in st.recent[..recent(st)].chunks(2) {
-            for ((name, path), mut r) in row.iter().zip(a.cut_top(48.0).columns(2, 6.0)) {
-                r = r.inset(2.0, 2.0);
-                ui.spot(r, name, 12.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
-                r.cut_left(8.0);
-                ui.picture(&IconRef::File(path.clone()), r.cut_left(28.0).center(26.0, 26.0));
-                r.cut_left(10.0);
-                ui.text(name, r, 12.5, 400, c.text);
+    let cols = columns(a.w);
+    match st.start_tab {
+        StartTab::Quick => {
+            let pins = pinned(st);
+            if pins.is_empty() {
+                ui.center(tr("Pin your favourite apps here"), a.cut_top(38.), 14., 600, c.text);
+                if st.cfg.search.all_apps {
+                    ui.button(a.cut_top(38.).center(216., 34.), None, tr("Choose apps"), Kind::Primary, Act::StartTab(StartTab::Catalog));
+                } else {
+                    ui.center(tr("Right-click a search result to pin it"), a.cut_top(34.), 12., 400, c.dim);
+                }
+            }
+            for row in pins.chunks(cols) {
+                for (id, r) in row.iter().zip(a.cut_top(TILE).columns(cols, 0.)) {
+                    tile(ui, r, id);
+                }
             }
         }
-    }
-    // The list takes a moment after the start.
-    if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-    }
-    for row in listed(st).chunks(COLS) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id);
+        StartTab::Catalog => {
+            if st.apps.is_empty() {
+                ui.center(tr("No apps to show"), a.cut_top(TILE), 13., 400, c.dim);
+            }
+            let pins = st.cfg.bar.start_pins.as_deref().unwrap_or_else(|| st.pins());
+            for row in st.apps.chunks(cols) {
+                let row_area = a.cut_top(TILE);
+                for (app, r) in row.iter().zip(row_area.columns(cols, 0.)) {
+                    tile(ui, r, &app.id);
+                    pin(ui, r, &app.id, pins.contains(&app.id));
+                }
+            }
+        }
+        StartTab::Recent => {
+            if st.recent.is_empty() {
+                ui.center(tr("No recent files"), a.cut_top(TILE), 13., 400, c.dim);
+            }
+            for row in st.recent[..st.recent.len().min(6)].chunks(2) {
+                for ((name, path), mut r) in row.iter().zip(a.cut_top(50.).columns(2, 6.)) {
+                    r = r.inset(2., 2.);
+                    ui.spot(r, name, 12., Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
+                    r.cut_left(8.);
+                    ui.picture(&IconRef::File(path.clone()), r.cut_left(28.).center(26., 26.));
+                    r.cut_left(10.);
+                    ui.text(name, r, 12.5, 400, c.text);
+                }
+            }
         }
     }
 }
@@ -208,4 +264,24 @@ fn results(ui: &mut Ui, mut a: Rect) {
         r.cut_left(10.0);
         ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
     }
+}
+
+#[test]
+fn quick_access_is_separate_from_tab_visibility_and_taskbar_pins() {
+    use smooth_platform::util::SystemLook;
+    let mut st = State::new(Default::default(), SystemLook { dark: true, transparency: true, animations: false, h24: true, polish: false, accent: None });
+    st.taskbar_pins = vec!["A".into(), "B".into()];
+    assert_eq!(st.start_tab, StartTab::Quick);
+    assert_eq!(pinned(&st), ["A", "B"]);
+    st.cfg.bar.start_pins = Some(vec![]);
+    assert!(pinned(&st).is_empty());
+    assert_eq!(st.pins(), ["A", "B"]);
+    st.cfg.search.all_apps = true;
+    st.cfg.search.recent = true;
+    assert_eq!(next_tab(&st, false), StartTab::Catalog);
+    assert_eq!(next_tab(&st, true), StartTab::Recent);
+    st.cfg.search.recent = false;
+    assert_eq!(next_tab(&st, true), StartTab::Catalog);
+    st.cfg.search.all_apps = false;
+    assert_eq!(next_tab(&st, true), StartTab::Quick);
 }

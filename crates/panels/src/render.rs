@@ -82,6 +82,26 @@ pub fn run(args: &[String]) -> Result<()> {
         if has("top") {
             st.cfg.bar.edge = Edge::Top;
         }
+        if has("tools") {
+            for id in [Island::Keyboard, Island::Desktop] {
+                if !st.cfg.bar.order.contains(&id) {
+                    st.cfg.bar.order.push(id);
+                }
+            }
+        }
+        if has("en-layout") {
+            st.keyboard.code = "EN".into();
+            st.keyboard.name = "English".into();
+        }
+        st.cfg.look.strip_color = match val("strip").unwrap_or_default() {
+            "violet" => "#ac80ff",
+            "mint" => "#47d6be",
+            "pink" => "#fa72ad",
+            "blue" => "#689eff",
+            "amber" => "#ffa04f",
+            other => other,
+        }
+        .into();
         if has("flat") {
             st.cfg.look.liquid = false;
         }
@@ -152,7 +172,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Notes;
             What::Home
         }
-        "start" => What::Start,
+        "start" | "start-all" | "start-recent" | "start-empty" => {
+            st.field = Some(Field::Search);
+            st.start_tab = match name {
+                "start-all" => StartTab::Catalog,
+                "start-recent" => StartTab::Recent,
+                _ => StartTab::Quick,
+            };
+            if name == "start-empty" {
+                st.cfg.bar.start_pins = Some(vec![]);
+            }
+            What::Start
+        }
         "search" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);
@@ -513,8 +544,14 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         if let Some(r) = out.caret {
             p.fill(r, 0.8, st.pal.accent);
         }
-        for (_, r) in &out.thumbs {
-            p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
+        // The offscreen diagnostic cannot ask DWM for a live preview.
+        for (h, r) in &out.thumbs {
+            let colors = if st.pal.dark { (0x2b3350, 0x10131f) } else { (0xf1f6ff, 0xd1d9e8) };
+            p.fill_gradient(*r, 9.0, &[(0.0, rgb(colors.0)), (1.0, rgb(colors.1))], false);
+            if let Some(app) = st.owner.get(h) {
+                let size = 48f32.min(r.w).min(r.h);
+                Ui::new(p, st, ctx).picture(&IconRef::App(app.clone()), r.center(size, size));
+            }
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
@@ -593,7 +630,7 @@ fn paint(gfx: &Rasterizer, st: &State, list: &[What], scale: f32, name: &str, ms
             if lane.fill {
                 let band = lane.pixels as f32 / scale;
                 let y = if st.cfg.bar.edge == smooth_core::config::Edge::Bottom { h - band } else { 0. };
-                p.fill_gradient(rect(0., y, w, band), 0., &layout::Lane::stops(&st.pal), true);
+                p.fill_gradient(rect(0., y, w, band), 0., &layout::Lane::stops(&st.pal, &st.cfg.look.strip_color), true);
             }
             lane.arrange(st, ctx, scale, &mut row);
             if !desktop {
@@ -687,6 +724,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];
     let mut st = State::new(cfg, os::util::SystemLook { dark, transparency: true, animations: true, h24: true, polish: false, accent: None });
+    st.keyboard.code = "RU".into();
+    st.keyboard.name = "Русский".into();
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = sample("Ada Nowak", "Ада Новак").into();
@@ -736,13 +775,13 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         for w in &t.windows {
             st.owner.insert(*w, t.id.clone());
             let title = match w {
-                1 => "Pictures",
+                1 => sample("Pictures", "Изображения"),
                 21 => sample("Calculator", "Калькулятор"),
                 41 => "cargo build",
                 42 => "~/projects",
-                61 => "Packing list",
-                62 => "Recipes",
-                _ => "Ideas for the garden",
+                61 => sample("Packing list", "Список вещей"),
+                62 => sample("Recipes", "Рецепты"),
+                _ => sample("Ideas for the garden", "Идеи для сада"),
             };
             st.wins.push(os::wins::Win { hwnd: *w, title: title.into(), aumid: t.id.clone(), exe: String::new(), pid: 1, minimized: w % 4 == 3, monitor: 1 });
         }
@@ -915,6 +954,8 @@ pub fn check_layout() -> Result<usize> {
     for dark in [true, false] {
         let mut st = demo(dark, None, None);
         let initial = smooth_core::config::LayoutPreset::read(&st.cfg.bar);
+        let mut tools = initial.clone();
+        tools.order.push(Island::Desktop);
         for edge in [Edge::Top, Edge::Bottom] {
             st.cfg.bar.edge = edge;
             for (w, h) in [(1024., 680.), (1280., 720.), (1366., 768.), (1920., 1080.), (2560., 1440.)] {
@@ -962,7 +1003,7 @@ pub fn check_layout() -> Result<usize> {
                         Proportions { height: 76., padding: 10., gap: 2., ..Proportions::SPACIOUS },
                     ] {
                         style.apply(&mut st.cfg);
-                        for preset in [LayoutPreset::compact(), initial.clone(), LayoutPreset::monitor()] {
+                        for preset in [LayoutPreset::compact(), initial.clone(), LayoutPreset::monitor(), tools.clone()] {
                             preset.apply(&mut st.cfg.bar);
                             for gap in [2., 8., 20.] {
                                 st.cfg.bar.gap = gap;

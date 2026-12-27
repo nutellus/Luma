@@ -71,10 +71,39 @@ impl Lane {
         }
         Some(r)
     }
-    pub fn stops(p: &Palette) -> [(f32, Color); 5] {
-        let tone = |k| p.solid.mix(p.accent, k).alpha(1.);
-        let k = if p.dark { 1. } else { 0.55 };
-        [(0., tone(0.018 * k)), (0.23, tone(0.094 * k)), (0.52, tone(0.039 * k)), (0.82, tone(0.115 * k)), (1., tone(0.028 * k))]
+    /// A static, opaque gradient. Keep the middle quiet under the controls,
+    /// shift the hue gently toward opposite ends of the free edge.
+    pub fn stops(p: &Palette, choice: &str) -> [(f32, Color); 9] {
+        let color = Color::parse(choice).unwrap_or(p.accent);
+        let (h, s, l) = color.hsl();
+        let k = if choice == "plain" {
+            0.
+        } else if p.dark {
+            1.
+        } else {
+            0.56
+        };
+        let tone = |angle: f32, weight: f32| {
+            let tint = Color::from_hsl(h + angle, s.min(0.87), l.clamp(0.48, 0.68));
+            let blend = |weight| p.solid.mix(tint, k * weight).alpha(1.);
+            let mixed = blend(weight);
+            if mixed.contrast(p.text) >= 4.5 {
+                mixed
+            } else {
+                blend(weight * 0.74)
+            }
+        };
+        [
+            (0., tone(-37., 0.255)),
+            (0.092, tone(-25., 0.45)),
+            (0.235, tone(-9., 0.31)),
+            (0.36, tone(0., 0.20)),
+            (0.5, tone(0., 0.12)),
+            (0.64, tone(0., 0.20)),
+            (0.765, tone(10., 0.31)),
+            (0.908, tone(25., 0.45)),
+            (1., tone(37., 0.255)),
+        ]
     }
 }
 
@@ -117,6 +146,23 @@ mod tests {
             assert!(plan(0, vec![frame]).dodge);
             assert!(plan(48, vec![frame, (-1000, 80, -600, 1112)]).dodge);
             assert!(!plan(48, vec![]).fill);
+        }
+    }
+}
+
+#[test]
+fn free_edge_is_opaque_and_legible_in_both_themes() {
+    for dark in [true, false] {
+        let p = Palette::new(dark, Color::parse("#9375ff").unwrap(), 0.55);
+        let stops = Lane::stops(&p, "");
+        assert!(stops.windows(2).all(|s| s[0].0 < s[1].0));
+        assert_eq!(stops, Lane::stops(&p, "invalid"));
+        assert_ne!(stops[1].1, stops[7].1);
+        assert!(Lane::stops(&p, "plain").iter().all(|(_, c)| *c == p.solid.alpha(1.)));
+        for choice in ["", "#47d6be", "#ffff00", "#ffffff", "#000000", "#e765b2"] {
+            for (_, c) in Lane::stops(&p, choice) {
+                assert!(c.a == 1. && c.contrast(p.text) > 4.5);
+            }
         }
     }
 }

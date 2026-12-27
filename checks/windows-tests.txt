@@ -1,14 +1,17 @@
 
-running 29 tests
+running 33 tests
 test apps::tests::a_shortcut_with_arguments_does_not_own_the_program ... ok
 test apps::tests::dir_watcher_hears_added_and_removed_shortcuts ... ok
 test audio::tests::a_tone_lights_up_its_band ... ok
 test clipboard::tests::transparent_pictures_lie_on_white ... ok
+test desktop::tests::cycles_only_installed_layouts ... ok
+test desktop::tests::short_codes_are_language_not_country ... ok
 test image::tests::blur_keeps_brightness ... ok
 test image::tests::trimming_keeps_the_drawing ... ok
 test keys::tests::a_release_that_never_came ... ok
 test keys::tests::alt_tab ... ok
 test keys::tests::everything_off_changes_nothing ... ok
+test keys::tests::held_delete_closes_only_one_window ... ok
 test keys::tests::numbered_apps ... ok
 test keys::tests::releases_follow_their_presses ... ok
 test keys::tests::what_was_copied ... ok
@@ -29,6 +32,7 @@ test wins::tests::a_program_windows_never_saw_as_a_game_is_not_listed ... ok
 test wins::tests::borderless_maximised_windows_are_not_full_screen ... ok
 test wins::tests::click_through_and_overlay_styles ... ok
 test wins::tests::games_windows_has_seen_are_listed ... ignored, needs a computer that has played something
+test wins::tests::request_targets_the_same_process_and_allows_cancellation ... ok
 
-test result: ok. 28 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 32 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.15s
 

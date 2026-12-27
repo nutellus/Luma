@@ -1,0 +1,7 @@
+Synthetic chat page, Direct2D, width 1440 height 356
+plain RGB at edges: [(21, 22, 25), (21, 22, 25)] changed bounds: None
+violet RGB at edges: [(43, 53, 84), (79, 44, 84)] changed bounds: (0, 308, 1440, 356)
+mint RGB at edges: [(34, 74, 47), (34, 57, 76)] changed bounds: (0, 308, 1440, 356)
+amber RGB at edges: [(81, 41, 48), (78, 81, 43)] changed bounds: (0, 308, 1440, 356)
+blue RGB at edges: [(43, 80, 84), (52, 44, 84)] changed bounds: (0, 308, 1440, 356)
+Five different edge tones. No pixel changed in browser content above the 48px strip.
