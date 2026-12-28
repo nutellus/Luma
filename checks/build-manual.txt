@@ -1,2 +1,6 @@
-   Compiling luma v1.1.0 (./runtime)
-    Finished `release` profile [optimized] target(s) in 54.00s
+Compiling windows v0.62.2
+   Compiling luma v1.2.0 (./runtime)
+   Compiling smooth-platform v1.2.0 (./crates/platform)
+   Compiling smooth-compose v1.2.0 (./crates/compose)
+   Compiling luma-panels v1.2.0 (./crates/panels)
+    Finished `release` profile [optimized] target(s) in 1m 25s

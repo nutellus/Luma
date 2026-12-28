@@ -1,2 +1,3 @@
-Comparison page width 1200, 24 images decoded, 24 selectors passed, no HTTP(S)
-Comparison page width 390, 24 images decoded, 24 selectors passed, no HTTP(S)
+Comparison page width 1200, 32 images decoded, 32 selectors passed, no HTTP(S)
+Comparison page width 390, 32 images decoded, 32 selectors passed, no HTTP(S)
+Comparison page width 320, 32 images decoded, 32 selectors passed, no HTTP(S)

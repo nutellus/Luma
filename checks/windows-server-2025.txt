@@ -1,0 +1,19 @@
+GitHub Actions — https://github.com/nutellus/Luma/actions/runs/52246068898
+Job 161566317245. Release EXEs verified against their fixed SHA-256 before execution.
+The rendering step required two different PNG outputs per EXE at 08:00 and 20:00.
+Trial mode used LUMA_TEST=1 with a temporary LUMA_HOME and no replacement of the taskbar.
+Microsoft Windows Server 2025
+Luma-Offline.exe --version
+Luma 1.2.0
+Luma-Offline.exe --check
+Luma 1.2.0 | OK | ru | HTTPS=disabled
+Luma-Offline.exe --check-layout
+Luma | DirectWrite | 27160 checks | OK
+Luma.exe --version
+Luma 1.2.0
+Luma.exe --check
+Luma 1.2.0 | OK | ru | HTTPS=manual-only
+Luma.exe --check-layout
+Luma | DirectWrite | 27160 checks | OK
+Luma-Offline.exe completed --try and --quit
+Luma.exe completed --try and --quit

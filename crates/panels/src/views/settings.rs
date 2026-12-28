@@ -42,7 +42,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 17., 600, c.text);
-    ui.right("1.2 β", top.inset(9., 0.), 12., 500, c.faint);
+    ui.right(concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR")), top.inset(9., 0.), 12., 500, c.faint);
     nav.cut_top(5.0);
     let exit = nav.cut_bottom(36.0).inset(0., 2.);
     ui.button(exit, Some(g::SIGN_OUT), tr("Exit Luma"), Kind::Normal, Act::Quit).tip = Some(tr("Restore Windows taskbar").into());
@@ -570,32 +570,51 @@ fn rows(l: &mut List, p: Page) {
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
 
 fn schedule_card(l: &mut List) {
-    use smooth_core::color::{rgb, Color};
+    use smooth_core::color::rgb;
     let st = l.ui.st;
     let s = &st.cfg.look.schedule;
     let minute = st.now.rem_euclid(86400) as f32 / 60.;
     let fmt = |t: u16| format!("{:02}:{:02}", t / 60, t % 60);
-    let r = l.a.cut_top(97.).inset(0., 3.);
+    let r = l.a.cut_top(119.).inset(0., 3.);
     if !l.dry {
         let ui = &mut l.ui;
         let c = ui.c;
-        let (_, until, _) = s.period(st.now);
-        let header = if st.flipped_period.is_some() {
-            tr("Temporary theme")
-        } else if st.pal.dark {
-            tr("Night mode")
+        let temporary = st.temporary_theme();
+        let dark = st.pal.dark;
+        let mode = if dark { tr("Night mode") } else { tr("Day mode") };
+        let until = format!("{} {}", tr("Until"), st.next_theme_time());
+        let header = if temporary { tr("Temporary theme") } else { mode };
+        let subtitle = if temporary { format!("{} · {}", mode, until) } else { until };
+        let action = if temporary {
+            tr("Resume schedule")
+        } else if dark {
+            tr("Try light")
         } else {
-            tr("Day mode")
+            tr("Try dark")
         };
         ui.p.fill(r, ROW_RADIUS, c.card);
+        // Keep the subtle wash separate from the opaque timeline.
+        ui.p.fill(r, ROW_RADIUS, c.accent.alpha(if dark { 0.085 } else { 0.055 }));
         let bar = r.inset(ROW_PAD + 2., 0.);
-        let top = rect(bar.x, bar.y + 7., bar.w, 22.);
-        ui.text(header, top, 13.5, 600, c.text);
-        ui.right(&format!("{} {}", tr("Until"), fmt((until.rem_euclid(86400) / 60) as u16)), top, 12., 500, c.dim);
-        let y = r.y + 46.;
+        let mut top = rect(bar.x, bar.y + 7., bar.w, 42.);
+        let w = (ui.p.measure(action, 13., 600) + 25.).min(top.w * 0.47);
+        let button = top.cut_right(w).center(w, 31.);
+        top.cut_right(6.);
+        if top.w > 166. {
+            let dot = top.cut_left(33.).center(32., 32.);
+            ui.p.circle(dot.cx(), dot.cy(), 16., c.accent.alpha(0.17));
+            ui.p.icon(if dark { g::MOON } else { g::SUN }, dot, 16., c.accent);
+            top.cut_left(10.);
+        }
+        ui.text(header, top.cut_top(23.), 14., 600, c.text);
+        ui.text(&subtitle, top, 12., 400, c.dim);
+        let a = ui.button(button, None, action, Kind::Normal, Act::FlipTimed);
+        a.detail = format!("{header}, {subtitle}");
+        a.tip = Some(tr("Quick settings switch the theme until the next boundary.").into());
+        let y = r.y + 67.;
         let px = |min: f32| bar.x + bar.w * (min / 1440.);
-        let night = Color::parse(&s.night_accent).unwrap_or(st.accent).mix(rgb(0x151838), 0.50);
-        let day = Color::parse(&s.day_accent).unwrap_or(st.accent).mix(rgb(0xffffee), 0.42);
+        let night = st.accent_for(&s.night_accent).mix(rgb(0x151838), 0.50);
+        let day = st.accent_for(&s.day_accent).mix(rgb(0xffffee), 0.42);
         let (a, b, base, centre) = if s.day < s.night { (s.day, s.night, night, day) } else { (s.night, s.day, day, night) };
         let x1 = px(a as f32);
         let x2 = px(b as f32);
@@ -627,11 +646,47 @@ fn schedule_card(l: &mut List) {
         ui.p.circle(now, y, 3., c.accent);
     }
     for (day, label, t) in [(true, tr("Light from"), s.day), (false, tr("Dark from"), s.night)] {
-        l.range(label, t as f32 / 1425., fmt(t), Slide::TimeBoundary(day));
+        let w = (l.a.w * 0.59).clamp(196., 348.);
+        if let Some(q) = l.row(label, "", w) {
+            let mut slot = rect(q.right() - w, q.cy() - 16., w, 32.);
+            let mut field = slot.cut_right(118.);
+            l.ui.p.fill(field, 11., l.ui.c.well);
+            let back = field.cut_left(31.);
+            let next = field.cut_right(31.);
+            slot.cut_right(18.);
+            slot.cut_left(6.);
+            l.ui.adjust(slot, t as f32 / 1425., label, Slide::TimeBoundary(day));
+            if let Some(spot) = l.ui.out.spots.last_mut() {
+                spot.detail = fmt(t);
+            }
+            l.ui.center(&fmt(t), field, 13., 600, l.ui.c.text);
+            for (hit, glyph, later, title) in [(back, g::LEFT, false, tr("15 min earlier")), (next, g::RIGHT, true, tr("15 min later"))] {
+                let tt = format!("{label} · {title}");
+                let act = Act::Set(Rc::new(move |cfg| cfg.look.schedule.step(day, later)));
+                let spot = l.ui.icon_button(hit, glyph, &tt, act);
+                spot.tip = Some(title.into());
+                spot.detail = fmt(t);
+            }
+        }
     }
     accent(l, Some(false));
     accent(l, Some(true));
+    timed_tint(l);
     l.note(tr("Quick settings switch the theme until the next boundary."));
+}
+
+fn timed_tint(l: &mut List) {
+    let look = &l.ui.st.cfg.look;
+    if look.glass == Glass::Solid || !look.schedule.enabled {
+        return;
+    }
+    let s = &look.schedule;
+    l.toggle(tr("Separate glass tints"), "", s.split_tint, |cfg| cfg.look.schedule.split_tint ^= true);
+    if s.split_tint {
+        for (dark, label, tint) in [(false, tr("Day tint"), s.day_tint), (true, tr("Night tint"), s.night_tint)] {
+            l.range(label, (f32::from(tint) - 30.) / 65., format!("{tint}%"), Slide::TimedTint(dark));
+        }
+    }
 }
 
 fn accent(l: &mut List, phase: Option<bool>) {
@@ -641,20 +696,41 @@ fn accent(l: &mut List, phase: Option<bool>) {
         None => (tr("Accent"), look.accent.as_str(), tr("Automatic follows the wallpaper")),
         Some(dark) => (if dark { tr("Night accent") } else { tr("Day accent") }, look.schedule.accent(dark), ""),
     };
-    let Some(q) = l.row(label, subtitle, 321.0) else { return };
+    // Give colour swatches their own line before a translated title
+    // starts to break into single letters on a compact settings sheet.
+    let q = if l.a.w < 474. {
+        let w = l.a.w - ROW_PAD * 2.;
+        let h = if subtitle.is_empty() { 0. } else { l.ui.p.shared().measure(subtitle, 12., 400, Some(w)).1.ceil().max(18.) };
+        let card = l.a.cut_top(82. + h).inset(0., 3.);
+        if l.dry {
+            return;
+        }
+        l.ui.p.fill(card, ROW_RADIUS, l.ui.c.card);
+        let mut area = card.inset(ROW_PAD, 9.);
+        l.ui.text(label, area.cut_top(20.), 13.5, 400, l.ui.c.text);
+        if h > 0. {
+            l.ui.para(subtitle, area.cut_top(h), 12., l.ui.c.dim);
+        }
+        area
+    } else {
+        let Some(q) = l.row(label, subtitle, 321.) else {
+            return;
+        };
+        q
+    };
     let c = l.ui.c;
     let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
+    let advance = if l.a.w < 474. { q.w / 10. } else { 31. };
     let mut x = q.right();
     for hex in choices.iter().rev() {
-        let r = rect(x - 28.0, q.cy() - 13.0, 26.0, 26.0);
-        x -= 31.0;
+        let r = rect(x - advance / 2. - 13., q.cy() - 13.0, 26.0, 26.0);
+        x -= advance;
         let letter = match *hex {
             "" => "A",
             "windows" => "W",
             _ => "",
         };
-        let own = st.look.accent.filter(|_| *hex == "windows").map(|c| smooth_core::color::readable(smooth_core::color::rgb(c)));
-        let col = own.or(smooth_core::color::Color::parse(hex)).unwrap_or(st.accent);
+        let col = st.accent_for(hex);
         l.ui.p.circle(r.cx(), r.cy(), 10.0, col);
         if !letter.is_empty() {
             l.ui.center(letter, r, 11.0, 600, smooth_core::color::rgb(0x101014));
@@ -774,7 +850,10 @@ fn glass_panel(l: &mut List, st: &State) {
             l.range(tr("Glass intensity"), look.intensity, format!("{:.0}%", 100. * look.intensity), Slide::Intensity);
         }
         let percent = |v: f32| format!("{:.0}%", 100. * v);
-        l.range(tr("Tint"), (look.tint - 0.3) / 0.65, percent(look.tint), Slide::Tint);
+        timed_tint(l);
+        if !look.schedule.enabled || !look.schedule.split_tint {
+            l.range(tr("Tint"), (look.tint - 0.3) / 0.65, percent(look.tint), Slide::Tint);
+        }
         let low = if look.glass == Glass::Live { 6 } else { 1 };
         let frost = look.frost.max(low);
         l.range(tr("Frost"), (frost - low) as f32 / (15 - low) as f32, frost.to_string(), Slide::Frost);

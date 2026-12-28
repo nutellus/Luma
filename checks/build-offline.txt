@@ -1,8 +1,3 @@
-   Compiling smooth-shapes v1.1.0 (./crates/shapes)
-   Compiling smooth-motion v1.1.0 (./crates/motion)
-   Compiling smooth-core v1.1.0 (./crates/core)
-   Compiling smooth-compose v1.1.0 (./crates/compose)
-   Compiling smooth-platform v1.1.0 (./crates/platform)
-   Compiling luma-panels v1.1.0 (./crates/panels)
-   Compiling luma v1.1.0 (./runtime)
-    Finished `release` profile [optimized] target(s) in 32.96s
+Compiling luma-panels v1.2.0 (./crates/panels)
+   Compiling luma v1.2.0 (./runtime)
+    Finished `release` profile [optimized] target(s) in 30.50s

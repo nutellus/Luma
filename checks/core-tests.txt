@@ -1,37 +1,59 @@
-   Compiling smooth-shapes v1.1.0 (./crates/shapes)
-   Compiling smooth-motion v1.1.0 (./crates/motion)
-   Compiling smooth-core v1.1.0 (./crates/core)
-    Finished `release` profile [optimized] target(s) in 24.64s
-     Running unittests src/lib.rs (target/release/build/smooth-core/6f302d636096cea1/out/smooth_core-6f302d636096cea1)
+Compiling serde_core v1.0.230
+   Compiling serde v1.0.230
+   Compiling zmij v1.0.23
+   Compiling winnow v1.0.5
+   Compiling hashbrown v0.17.2
+   Compiling equivalent v1.0.3
+   Compiling serde_json v1.0.157
+   Compiling indexmap v2.15.0
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling toml_datetime v0.7.5+spec-1.1.0
+   Compiling smooth-shapes v1.2.0 (./crates/shapes)
+   Compiling serde_spanned v1.1.3
+   Compiling memchr v2.8.4
+   Compiling itoa v1.0.19
+   Compiling foldhash v0.2.0
+   Compiling winnow v0.7.15
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling toml v0.9.12+spec-1.1.0
+   Compiling smooth-motion v1.2.0 (./crates/motion)
+   Compiling smooth-core v1.2.0 (./crates/core)
+    Finished `release` profile [optimized] target(s) in 32.32s
+     Running unittests src/lib.rs (target/release/build/smooth-core/46d694ba3b70c20e/out/smooth_core-46d694ba3b70c20e)
 
-running 115 tests
+running 121 tests
 test agents::tests::a_helper_speaks_through_its_thread ... ok
 test agents::tests::each_state_has_its_meaning ... ok
 test agents::tests::it_is_not_done_while_something_goes_on ... ok
 test agents::tests::only_changes_are_news ... ok
-test calc::tests::works ... ok
 test codes::tests::finds ... ok
 test codes::tests::ignores ... ok
 test config::area_tests::an_explicit_reservation_is_constant_across_height_and_layout_changes ... ok
 test config::area_tests::no_new_work_area_when_importing_a_legacy_profile ... ok
+test config::daily_theme_tests::a_temporary_theme_is_cancelled_by_a_second_click_or_a_skipped_boundary ... ok
+test config::daily_theme_tests::every_quarter_hour_is_reachable_without_a_collision ... ok
+test config::daily_theme_tests::scheduled_tints_are_bounded_and_opt_in ... ok
+test config::daily_theme_tests::stable_profiles_and_style_files_preserve_user_choices ... ok
 test config::designs::accepts_old_glass_preserves_capsules_and_bounds_bad_inputs ... ok
 test config::designs::styles_never_export_or_overwrite_private_fields ... ok
 test config::presentation_tests::old_profile_opens_without_overwriting_choices ... ok
+test calc::tests::works ... ok
+test config::schedule_tests::exact_boundary_and_one_off_override ... ok
 test config::presentation_tests::presets_preserve_data_and_fit_controls ... ok
-test config::tests::a_broken_file_is_kept ... ok
+test config::schedule_tests::overnight_interval_and_bad_configuration ... ok
 test config::tests::limits_count_down_unless_told_otherwise ... ok
+test config::tests::a_broken_file_is_kept ... ok
 test config::tests::middle_click_keeps_the_old_default_and_remembers_the_choice ... ok
 test config::tests::one_bad_value_costs_one_value ... ok
 test config::tests::round_trip ... ok
-test config::tests::tray_pins_keep_their_order_and_their_place_on_the_bar ... ok
 test config::tests::values_are_clamped ... ok
 test config::tool_tests::keep_custom_orders_and_validate_the_strip_color ... ok
-test config::tool_tests::layout_upgrade_runs_only_once ... ok
+test config::tests::tray_pins_keep_their_order_and_their_place_on_the_bar ... ok
 test config::upgrade::migrate_once_preserving_preferences ... ok
+test config::tool_tests::layout_upgrade_runs_only_once ... ok
 test config::upgrade::presets_keep_pins_and_permissions ... ok
 test config::upgrade_preserves_explicit_placement_choices ... ok
 test date::tests::formats ... ok
-test date::tests::round_trips_and_weekdays ... ok
 test deadlines::tests::debounce_and_cancel ... ok
 test deadlines::tests::no_busy_loop_in_a_game ... ok
 test desk::tests::bounds_are_finite_and_restore_a_valid_header ... ok
@@ -109,6 +131,7 @@ test toast::tests::finds_where_a_click_leads ... ok
 test toast::tests::finds_who_wrote ... ok
 test toast::tests::leaves_the_rest_alone ... ok
 test toast::tests::reads_the_words ... ok
+test date::tests::round_trips_and_weekdays ... ok
 test tray_menu::tests::exit_returns_to_the_tray_but_switching_away_dismisses_it ... ok
 test tray_menu::tests::panel_activation_during_a_second_click_does_not_cancel_the_handoff ... ok
 test usage::tests::knows_moments ... ok
@@ -121,25 +144,25 @@ test usage::tests::reads_what_people_write ... ok
 test usage::tests::says_it_once ... ok
 test usage::tests::the_newest_reading_counts ... ok
 
-test result: ok. 115 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 121 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running tests/garbage.rs (target/release/build/smooth-core/ff773f568007d314/out/garbage-ff773f568007d314)
+     Running tests/garbage.rs (target/release/build/smooth-core/8423fe57d7d2b954/out/garbage-8423fe57d7d2b954)
 
 running 6 tests
-test calendars ... ok
 test network_answers ... ok
 test plan_limits ... ok
 test releases ... ok
 test text_fields ... ok
 test typed_text ... ok
+test calendars ... ok
 
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
 
-     Running unittests src/lib.rs (target/release/build/smooth-motion/a70b2e8d8f95eb5e/out/smooth_motion-a70b2e8d8f95eb5e)
+     Running unittests src/lib.rs (target/release/build/smooth-motion/a72b6072281b0e88/out/smooth_motion-a72b6072281b0e88)
 
 running 7 tests
-test tests::arrives_and_overshoots_as_configured ... ok
 test tests::calm_never_overshoots ... ok
+test tests::arrives_and_overshoots_as_configured ... ok
 test tests::interrupting_does_not_jump ... ok
 test tests::reduced_motion_is_instant ... ok
 test tests::the_wave_starts_at_the_pointer ... ok
@@ -148,16 +171,15 @@ test transition_tests::opening_is_legible_in_between_and_quick_to_settle ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/lib.rs (target/release/build/smooth-shapes/e494b46ba4792565/out/smooth_shapes-e494b46ba4792565)
+     Running unittests src/lib.rs (target/release/build/smooth-shapes/3be81167bdc5a5e8/out/smooth_shapes-3be81167bdc5a5e8)
 
 running 14 tests
 test color::tests::a_dull_colour_becomes_readable_and_keeps_its_hue ... ok
 test color::tests::accent_follows_the_image ... ok
 test color::tests::hsl_round_trip ... ok
-test color::tests::text_is_readable_on_every_accent ... ok
 test optics::corner_tests::cheaper_modes_skip_gpu_passes ... ok
+test color::tests::text_is_readable_on_every_accent ... ok
 test optics::corner_tests::corner_matches_inverted_gpu_mapping_at_all_dpi ... ok
-test optics::tests::curved_edge_matches_a_supersampled_reference ... ok
 test optics::tests::edges_refract_but_text_area_stays_clear ... ok
 test optics::tests::flat_has_no_bevel_and_greys_are_preserved ... ok
 test optics::tests::long_dock_preserves_pixel_pitch ... ok
@@ -165,8 +187,9 @@ test optics::tests::primary_text_keeps_contrast_in_the_body ... ok
 test optics::tests::rail_masks_and_gpu_transform_match_the_reference ... ok
 test optics::tests::reflection_tracks_both_edges_and_respects_reduced_motion ... ok
 test optics::tests::small_tiles_are_premultiplied ... ok
+test optics::tests::curved_edge_matches_a_supersampled_reference ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
 
    Doc-tests smooth_core
 
@@ -185,4 +208,3 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-

@@ -1,5 +1,4 @@
-
-running 47 tests
+running 49 tests
 test app::activity_tests::idle_mode_preserves_user_deadlines_and_recovery ... ok
 test app::demand_tests::hidden_ai_is_not_polled ... ok
 test input::closing_windows_preserves_selection_even_when_filtered ... ok
@@ -30,6 +29,8 @@ test search::tests::the_web_is_always_an_option ... ok
 test state::pin_drag_is_a_transaction ... ok
 test state::tests::a_holiday_lasts_all_day ... ok
 test state::tests::a_second_screen_shows_what_is_on_it ... ok
+test state::timed_tests::manual_theme_restored_when_schedule_is_disabled ... ok
+test state::timed_tests::temporary_palette_uses_the_matching_tint_and_accent ... ok
 test uia::tests::numbers_lead_back_to_places ... ok
 test vault::tests::dpapi_round_trip ... ok
 test vault::tests::encrypted_file_round_trip ... ok
@@ -48,5 +49,4 @@ test views::widgets::tests::preview_reserves_one_row_per_app_and_respects_screen
 test views::widgets::tests::preview_targets_the_owner_even_when_paused ... ok
 test views::widgets::tests::shared_executable_does_not_target_another_profile ... ok
 
-test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
-
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.03s

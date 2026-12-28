@@ -1,17 +1,18 @@
 Luma-Offline.exe
-Luma 1.1.0
+Luma 1.2.0
 --version passed
-Luma 1.1.0 | OK | ru | HTTPS=disabled
+Luma 1.2.0 | OK | ru | HTTPS=disabled
 --check passed
 Luma | DirectWrite | 27160 checks | OK
 --check-layout passed
 Luma.exe
-Luma 1.1.0
+Luma 1.2.0
 --version passed
-Luma 1.1.0 | OK | ru | HTTPS=manual-only
+Luma 1.2.0 | OK | ru | HTTPS=manual-only
 --check passed
 Luma | DirectWrite | 27160 checks | OK
 --check-layout passed
 Trial start under Wine, isolated profile (LUMA_TEST=1)
 Not implemented. (0x80004001)
 --try status 1
+Both EXEs produced identical pixels for the night schedule

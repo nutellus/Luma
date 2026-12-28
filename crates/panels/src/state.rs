@@ -141,6 +141,7 @@ pub enum Slide {
     Frost,
     Zoom,
     TimeBoundary(bool),
+    TimedTint(bool),
     StripStrength,
     IconSize,
 }
@@ -428,6 +429,41 @@ pub struct State {
 }
 
 impl State {
+    /// Resolve system and wallpaper colours the same way for the real
+    /// panel, schedule preview, swatches and diagnostic snapshots.
+    pub fn accent_for(&self, choice: &str) -> Color {
+        match choice {
+            "windows" => self.look.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
+            s => Color::parse(s),
+        }
+        .unwrap_or(self.accent)
+    }
+
+    pub fn resolved_palette(&self) -> Palette {
+        use smooth_core::config::Theme;
+        let look = &self.cfg.look;
+        let (dark, choice) = if look.schedule.enabled {
+            let d = look.schedule.dark(self.now, self.flipped_period);
+            (d, look.schedule.accent(d))
+        } else {
+            let d = match look.theme {
+                Theme::Dark => true,
+                Theme::Light => false,
+                Theme::Auto => self.look.dark,
+            };
+            (d, look.accent.as_str())
+        };
+        Palette::new(dark, self.accent_for(choice), look.tint_for(dark))
+    }
+
+    pub fn temporary_theme(&self) -> bool {
+        self.cfg.look.schedule.override_at(self.now, self.flipped_period)
+    }
+    pub fn next_theme_time(&self) -> String {
+        let mins = self.cfg.look.schedule.period(self.now).1.rem_euclid(86400) / 60;
+        format!("{:02}:{:02}", mins / 60, mins % 60)
+    }
+
     pub fn new(cfg: Config, look: os::util::SystemLook) -> State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
@@ -730,4 +766,56 @@ fn pin_drag_is_a_transaction() {
     assert!(draft.over("A"));
     assert!(draft.finish(&pins[..2]).is_none());
     assert_eq!(pins, ["A", "B", "C"]);
+}
+
+#[cfg(test)]
+mod timed_tests {
+    use super::*;
+    use smooth_core::color::{readable, rgb};
+    use smooth_core::config::Theme;
+
+    fn sample() -> State {
+        let mut cfg = Config::default();
+        cfg.look.schedule.enabled = true;
+        cfg.look.schedule.split_tint = true;
+        cfg.look.schedule.day_accent = "windows".into();
+        cfg.look.schedule.night_accent.clear();
+        let sys = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: Some(0x5391cb) };
+        let mut st = State::new(cfg, sys);
+        st.accent = rgb(0xd0799f);
+        st
+    }
+
+    #[test]
+    fn temporary_palette_uses_the_matching_tint_and_accent() {
+        let mut st = sample();
+        st.now = 480 * 60;
+        let expected = Palette::new(false, readable(rgb(0x5391cb)), 0.55);
+        assert_eq!(st.resolved_palette(), expected);
+        assert_eq!(st.next_theme_time(), "20:00");
+        st.flipped_period = st.cfg.look.schedule.toggle_override(st.now, None);
+        assert!(st.temporary_theme());
+        assert_eq!(st.resolved_palette(), Palette::new(true, st.accent, 0.72));
+        st.now = 20 * 3600;
+        assert!(!st.temporary_theme());
+        assert_eq!(st.next_theme_time(), "08:00");
+        assert_eq!(st.resolved_palette(), Palette::new(true, st.accent, 0.72));
+        st.now += 12 * 3600;
+        assert_eq!(st.resolved_palette(), expected);
+    }
+
+    #[test]
+    fn manual_theme_restored_when_schedule_is_disabled() {
+        let mut st = sample();
+        st.now = 0;
+        st.flipped_period = st.cfg.look.schedule.toggle_override(st.now, None);
+        st.cfg.look.schedule.enabled = false;
+        st.cfg.look.theme = Theme::Auto;
+        st.cfg.look.tint = 0.66;
+        st.cfg.look.accent = "#be83cd".into();
+        assert!(!st.temporary_theme());
+        assert_eq!(st.resolved_palette(), Palette::new(true, rgb(0xbe83cd), 0.66));
+        st.cfg.look.theme = Theme::Light;
+        assert_eq!(st.resolved_palette(), Palette::new(false, rgb(0xbe83cd), 0.66));
+    }
 }

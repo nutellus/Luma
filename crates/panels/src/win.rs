@@ -37,6 +37,7 @@ pub enum Ev {
     Shell(u32, isize),
     Clipboard,
     Settings(u32),
+    TimeChanged,
     Display,
     /// Woke up from sleep.
     Resumed,
@@ -207,6 +208,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 return DefWindowProcW(h, m, w, l);
             }
             WM_CLIPBOARDUPDATE => push(Ev::Clipboard),
+            WM_TIMECHANGE => push(Ev::TimeChanged),
             WM_SETTINGCHANGE => push(Ev::Settings(w.0 as u32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
             WM_POWERBROADCAST => match w.0 as u32 {

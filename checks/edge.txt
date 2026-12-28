@@ -1,6 +1,15 @@
-Scale 1, samples 316, alpha mean error 1.352/255, max 9.56/255
-Scale 1.25, samples 408, alpha mean error 1.289/255, max 7.19/255
-Scale 1.5, samples 472, alpha mean error 1.247/255, max 8.75/255
-Scale 1.75, samples 560, alpha mean error 1.138/255, max 7.81/255
-Scale 2, samples 648, alpha mean error 1.133/255, max 7.62/255
+Compiling serde_core v1.0.230
+   Compiling serde v1.0.230
+   Compiling smooth-shapes v1.2.0 (./crates/shapes)
+    Finished `release` profile [optimized] target(s) in 6.52s
+     Running unittests src/lib.rs (target/release/build/smooth-shapes/2912aab394402626/out/smooth_shapes-2912aab394402626)
+
+running 1 test
+Scale 1, samples 316, alpha mean error 0.538/255, max 5.12/255
+Scale 1.25, samples 408, alpha mean error 0.544/255, max 4.50/255
+Scale 1.5, samples 472, alpha mean error 0.480/255, max 4.06/255
+Scale 1.75, samples 560, alpha mean error 0.551/255, max 4.88/255
+Scale 2, samples 648, alpha mean error 0.524/255, max 3.94/255
 test optics::tests::curved_edge_matches_a_supersampled_reference ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.08s

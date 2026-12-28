@@ -127,8 +127,7 @@ impl App {
                 let s = &self.st.cfg.look.schedule;
                 if s.enabled {
                     self.st.now = util::local_now();
-                    let current = s.period(self.st.now).0;
-                    self.st.flipped_period = (self.st.flipped_period != Some(current)).then_some(current);
+                    self.st.flipped_period = s.toggle_override(self.st.now, self.st.flipped_period);
                     self.look();
                     self.after(Tick::Restyle, 0);
                 }

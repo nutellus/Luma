@@ -7,8 +7,8 @@ use crate::views::topic;
 use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
-use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::color::Palette;
+use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 
@@ -439,8 +439,11 @@ impl App {
                 self.st.now = util::local_now();
                 let schedule = &self.st.cfg.look.schedule;
                 if schedule.enabled {
-                    if self.st.flipped_period != Some(schedule.period(self.st.now).0) {
+                    if self.st.flipped_period.is_some() && !self.st.temporary_theme() {
                         self.st.flipped_period = None;
+                        // The effective colours can stay the same while the
+                        // quick-settings caption and next boundary change.
+                        self.dirty |= topic::VIEW;
                     }
                     if self.st.pal.dark != schedule.dark(self.st.now, self.st.flipped_period) {
                         self.look();
@@ -646,6 +649,7 @@ impl App {
                 self.after(Tick::Display, 400);
             }
             Ev::Display => self.after(Tick::Display, 400),
+            Ev::TimeChanged => self.after(Tick::Minute, 0),
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
@@ -657,6 +661,9 @@ impl App {
             Ev::Visible(on) => {
                 self.screen_time();
                 self.visible = on;
+                if on {
+                    self.after(Tick::Minute, 0);
+                }
                 self.update_clipboard();
                 self.listen_to_notifications();
                 self.dirty = topic::ALL;
@@ -1046,21 +1053,6 @@ impl App {
             Lang::Auto => os::util::language(),
             l => l,
         });
-        let schedule = &cfg.look.schedule;
-        let dark = if schedule.enabled {
-            schedule.dark(self.st.now, self.st.flipped_period)
-        } else {
-            match cfg.look.theme {
-                Theme::Dark => true,
-                Theme::Light => false,
-                Theme::Auto => sys.dark,
-            }
-        };
-        let accent = match if schedule.enabled { schedule.accent(dark) } else { cfg.look.accent.as_str() } {
-            "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
-            c => Color::parse(c),
-        };
-        let accent = accent.unwrap_or(self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
             speed: match cfg.look.speed {
@@ -1070,7 +1062,7 @@ impl App {
             },
             reduced: !sys.animations && !cfg.look.force_motion,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = self.st.resolved_palette();
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -1103,8 +1095,13 @@ impl App {
         self.unsaved.config = true;
         self.later(Tick::Save, 400);
         self.dirty |= topic::VIEW;
-        if prev.tint != self.st.cfg.look.tint {
-            self.st.pal = Palette::new(self.st.pal.dark, self.st.pal.accent, self.st.cfg.look.tint);
+        let dark = self.st.pal.dark;
+        let tint = self.st.cfg.look.tint_for(dark);
+        if prev.tint_for(dark) != tint {
+            self.st.pal = Palette::new(dark, self.st.pal.accent, tint);
+        } else if prev.schedule != self.st.cfg.look.schedule {
+            // Moving the inactive phase's tint only updates its readout.
+            return;
         }
         if self.wallpaper_glass() && (self.st.cfg.look.frost != prev.frost || self.st.cfg.look.saturation != prev.saturation || self.st.cfg.look.intensity != prev.intensity) {
             self.later(Tick::Backdrop, 145);
@@ -1967,9 +1964,10 @@ impl App {
         }
         let mut old = was.look.clone();
         if old.schedule != now.look.schedule {
-            let prior = (self.st.pal.dark, self.st.pal.accent);
+            self.st.now = util::local_now();
+            let prior = self.st.pal;
             self.look();
-            if prior != (self.st.pal.dark, self.st.pal.accent) {
+            if prior != self.st.pal {
                 self.later(Tick::Restyle, 30);
             }
             old.schedule.clone_from(&now.look.schedule);

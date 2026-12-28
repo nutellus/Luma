@@ -1,0 +1,23 @@
+Verified decoding, dimensions and nonuniform RGB for 158 PNG files
+Luma-Offline.exe synthetic statusline privacy check passed
+Luma.exe synthetic statusline privacy check passed
+Luma-Offline.exe 1
+Luma | DirectWrite | 27160 checks | OK
+Luma-Offline.exe 2
+Luma | DirectWrite | 27160 checks | OK
+Luma-Offline.exe 3
+Luma | DirectWrite | 27160 checks | OK
+Luma-Offline.exe 4
+Luma | DirectWrite | 27160 checks | OK
+Luma-Offline.exe 5
+Luma | DirectWrite | 27160 checks | OK
+Luma.exe 1
+Luma | DirectWrite | 27160 checks | OK
+Luma.exe 2
+Luma | DirectWrite | 27160 checks | OK
+Luma.exe 3
+Luma | DirectWrite | 27160 checks | OK
+Luma.exe 4
+Luma | DirectWrite | 27160 checks | OK
+Luma.exe 5
+Luma | DirectWrite | 27160 checks | OK

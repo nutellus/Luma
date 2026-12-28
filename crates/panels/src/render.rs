@@ -104,6 +104,7 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(t) = val("local").and_then(|v| v.parse::<u16>().ok()).filter(|v| *v < 1440) {
             st.cfg.look.schedule.enabled = true;
             let plan = &mut st.cfg.look.schedule;
+            plan.split_tint = has("split");
             if has("reverse-day") {
                 std::mem::swap(&mut plan.day, &mut plan.night);
             }
@@ -111,8 +112,7 @@ pub fn run(args: &[String]) -> Result<()> {
             if has("flip") {
                 st.flipped_period = Some(plan.period(st.now).0);
             }
-            let dark = plan.dark(st.now, st.flipped_period);
-            st.pal = Palette::new(dark, Color::parse(plan.accent(dark)).unwrap_or(st.accent), st.cfg.look.tint);
+            st.pal = st.resolved_palette();
         }
         if has("duo") {
             st.cfg.look.strip_end = "#17d8eb".into();
@@ -165,6 +165,9 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         if has("flat") {
             st.cfg.look.liquid = false;
+        }
+        if has("tall") {
+            st.cfg.general.settings.height = 788.;
         }
         if has("compact") {
             st.cfg.general.settings.width = 680.;

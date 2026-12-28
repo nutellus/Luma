@@ -731,6 +731,14 @@ impl App {
                 c.frost = (low + (15. - low) * v).round() as u8;
             }),
             Slide::Tint => self.tune(|c| c.tint = 0.3 + 0.65 * v),
+            Slide::TimedTint(dark) => self.tune(|c| {
+                let t = (30. + v.clamp(0., 1.) * 65.).round() as u8;
+                if *dark {
+                    c.schedule.night_tint = t
+                } else {
+                    c.schedule.day_tint = t
+                }
+            }),
             Slide::TimeBoundary(day) => self.set(|c| c.look.schedule.change(*day, v)),
             Slide::Zoom => self.set(|c| c.bar.zoom = (10. + 42. * v).round() / 100.),
             Slide::StripStrength => self.set(|c| c.look.strip_strength = (100. * v).round() / 100.),
@@ -738,7 +746,7 @@ impl App {
         }
     }
     fn slide_end(&mut self, s: &Slide) {
-        if matches!(s, Slide::Intensity | Slide::Depth | Slide::Highlights | Slide::Saturation | Slide::Frost | Slide::Tint) && self.waiting(Tick::Material) {
+        if matches!(s, Slide::Intensity | Slide::Depth | Slide::Highlights | Slide::Saturation | Slide::Frost | Slide::Tint | Slide::TimedTint(_)) && self.waiting(Tick::Material) {
             self.after(Tick::Material, 0);
         }
         // A song is moved once, when the finger lifts.
@@ -1121,7 +1129,12 @@ impl App {
         let Some((w, slot, p)) = self.focus else { return false };
         let Some(n) = self.index(w) else { return false };
         let Some((Act::Slide(s), v)) = self.screens[n].spot(slot, p).map(|(s, _)| (s.act.clone(), s.value)) else { return false };
-        self.slide_to(&s, (v + by).clamp(0.0, 1.0));
+        if let Slide::TimeBoundary(day) = s {
+            self.set(|c| c.look.schedule.step(day, by > 0.));
+            return true;
+        }
+        let delta = if matches!(s, Slide::TimedTint(_)) { by.signum() / 65. } else { by };
+        self.slide_to(&s, (v + delta).clamp(0.0, 1.0));
         self.slide_end(&s);
         true
     }

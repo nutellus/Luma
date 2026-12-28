@@ -127,9 +127,30 @@ fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: 
     let c = ui.c;
     let lit = on == Some(true);
     ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
-    ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 17.0, if lit { c.on_accent } else { c.text });
-    ui.center(label, rect(r.x + 3.0, r.bottom() - 25.0, r.w - 6.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
+    let timed = matches!(act, Act::FlipTimed);
+    let offset = if timed { 6. } else { 0. };
+    let fg = if lit { c.on_accent } else { c.text };
+    ui.p.icon(glyph, rect(r.x, r.y + 9.0 - offset, r.w, 24.0), 17.0, fg);
+    if timed {
+        let when = format!("{} {}", tr("Until"), ui.st.next_theme_time());
+        ui.center(&when, rect(r.x + 2., r.bottom() - 19., r.w - 4., 15.), 10.5, 500, fg.alpha(0.83));
+    }
+    ui.center(label, rect(r.x + 3.0, r.bottom() - 25.0 - offset * 1.6, r.w - 6.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
+    let info = timed.then(|| {
+        let action = if ui.st.temporary_theme() {
+            tr("Resume schedule")
+        } else if c.dark {
+            tr("Try light")
+        } else {
+            tr("Try dark")
+        };
+        format!("{} · {} {}", action, tr("Until"), ui.st.next_theme_time())
+    });
     let s = ui.spot(r, label, 15.0, act);
+    if let Some(info) = info {
+        s.tip = Some(info.clone());
+        s.detail = info;
+    }
     if let Some(v) = on {
         s.role = Role::Toggle(v);
     }

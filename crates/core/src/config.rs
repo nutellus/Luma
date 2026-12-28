@@ -736,6 +736,15 @@ glass="wallpaper""#,
 }
 
 impl Look {
+    /// The manual tint stays untouched when scheduled tints are activated.
+    pub fn tint_for(&self, dark: bool) -> f32 {
+        if self.schedule.enabled && self.schedule.split_tint {
+            f32::from(if dark { self.schedule.night_tint } else { self.schedule.day_tint }) / 100.
+        } else {
+            self.tint
+        }
+    }
+
     pub fn optics(&self, animations: bool) -> crate::optics::Optics {
         crate::optics::Optics {
             liquid: self.liquid && self.intensity > 0. && self.glass != Glass::Solid,
@@ -1147,10 +1156,13 @@ pub struct Schedule {
     pub night: u16,
     pub day_accent: String,
     pub night_accent: String,
+    pub split_tint: bool,
+    pub day_tint: u8,
+    pub night_tint: u8,
 }
 impl Default for Schedule {
     fn default() -> Self {
-        Self { enabled: false, day: 480, night: 1200, day_accent: "#7aa2f7".into(), night_accent: "#a78bfa".into() }
+        Self { enabled: false, day: 480, night: 1200, day_accent: "#7aa2f7".into(), night_accent: "#a78bfa".into(), split_tint: false, day_tint: 55, night_tint: 72 }
     }
 }
 impl Schedule {
@@ -1158,6 +1170,8 @@ impl Schedule {
         if self.day >= 1440 || self.night >= 1440 || self.day == self.night {
             (self.day, self.night) = (480, 1200);
         }
+        self.day_tint = self.day_tint.clamp(30, 95);
+        self.night_tint = self.night_tint.clamp(30, 95);
         for accent in [&mut self.day_accent, &mut self.night_accent] {
             if accent != "windows" && (accent.len() > 7 || Color::parse(accent).is_none()) {
                 accent.clear();
@@ -1173,6 +1187,25 @@ impl Schedule {
             self.night = t;
         }
     }
+    /// Keyboard and stepper changes wrap at midnight. Skip the other
+    /// handle so that neither can get stuck with an empty interval.
+    pub fn step(&mut self, day: bool, later: bool) {
+        let (time, other) = if day { (&mut self.day, self.night) } else { (&mut self.night, self.day) };
+        let next = |v: u16| (v + if later { 15 } else { 1425 }) % 1440;
+        *time = next(*time);
+        if *time == other {
+            *time = next(*time);
+        }
+    }
+
+    pub fn override_at(&self, local: i64, flipped: Option<i64>) -> bool {
+        self.enabled && flipped == Some(self.period(local).0)
+    }
+
+    pub fn toggle_override(&self, local: i64, flipped: Option<i64>) -> Option<i64> {
+        (self.enabled && !self.override_at(local, flipped)).then(|| self.period(local).0)
+    }
+
     /// Return the local start and end of the current interval. In a reversed
     /// schedule, the light interval spans midnight. Skipped minutes are fine.
     pub fn period(&self, local: i64) -> (i64, i64, bool) {
@@ -1235,5 +1268,79 @@ mod schedule_tests {
         assert_eq!(&Config::parse(&toml::to_string(&c).unwrap()).look.schedule, q);
         let text = Appearance::export(&c).unwrap();
         assert!(!text.contains("schedule") && !text.contains("night_accent"));
+    }
+}
+
+#[cfg(test)]
+mod daily_theme_tests {
+    use super::*;
+    #[test]
+    fn stable_profiles_and_style_files_preserve_user_choices() {
+        let mut cfg = Config::parse("[look]\ntheme='dark'\ntint=0.46\naccent='#123456'\n[bar]\nframe='dock'");
+        assert_eq!(cfg.look.schedule, Schedule::default());
+        assert_eq!(cfg.look.theme, Theme::Dark);
+        assert_eq!(cfg.bar.frame, Frame::Dock);
+        assert_eq!(cfg.look.tint_for(false), 0.46);
+        cfg.look.schedule.enabled = true;
+        cfg.look.schedule.split_tint = true;
+        cfg.look.schedule.day_tint = 44;
+        cfg.look.schedule.night_tint = 88;
+        cfg.look.schedule.day = 0;
+        let old = cfg.look.schedule.clone();
+        let style = Appearance::export(&cfg).unwrap();
+        assert!(!style.contains("day_tint") && !style.contains("schedule"));
+        let serialized = toml::to_string(&cfg).unwrap();
+        let mut other = Config::parse(&serialized);
+        Appearance::parse(&Appearance::export(&Config::default()).unwrap()).unwrap().apply(&mut other);
+        assert_eq!(other.look.schedule, old);
+        assert_eq!(other.look.tint_for(false), 0.44);
+        assert_eq!(other.look.tint_for(true), 0.88);
+        cfg.look.schedule.enabled = false;
+        assert_eq!(cfg.look.tint_for(true), 0.46);
+        assert_eq!(cfg.look.accent, "#123456");
+    }
+
+    #[test]
+    fn scheduled_tints_are_bounded_and_opt_in() {
+        let c = Config::parse("[look.schedule]\nenabled=true\nday_tint=0\nnight_tint=255");
+        assert_eq!((c.look.schedule.day_tint, c.look.schedule.night_tint), (30, 95));
+        assert_eq!(c.look.tint_for(false), c.look.tint_for(true));
+        let preview = Config::parse("[look.schedule]\nenabled=true\nday=1200\nnight=420\nnight_accent='windows'");
+        assert!(preview.look.schedule.enabled);
+        assert_eq!(preview.look.schedule.night_accent, "windows");
+        assert_eq!(preview.look.tint_for(true), Look::default().tint);
+    }
+
+    #[test]
+    fn every_quarter_hour_is_reachable_without_a_collision() {
+        for day in [true, false] {
+            for later in [true, false] {
+                let mut s = Schedule { day: 0, night: 1425, ..Default::default() };
+                let original = s.clone();
+                let mut visited = std::collections::BTreeSet::new();
+                for _ in 0..95 {
+                    s.step(day, later);
+                    assert_ne!(s.day, s.night);
+                    assert!(visited.insert((s.day, s.night)));
+                }
+                assert_eq!(s, original);
+            }
+        }
+    }
+
+    #[test]
+    fn a_temporary_theme_is_cancelled_by_a_second_click_or_a_skipped_boundary() {
+        let mut s = Schedule::default();
+        assert_eq!(s.toggle_override(0, None), None);
+        s.enabled = true;
+        let at = 23 * 3600;
+        let stamp = s.toggle_override(at, None);
+        assert!(s.override_at(at, stamp));
+        assert_eq!(s.toggle_override(at + 60, stamp), None);
+        assert!(s.override_at(86400 + 60, stamp));
+        assert!(!s.override_at(at + 86400, stamp));
+        assert!(!s.override_at(at - 86400, stamp));
+        assert!(s.dark(at + 86400, stamp));
+        assert!(!s.dark(at, stamp));
     }
 }
