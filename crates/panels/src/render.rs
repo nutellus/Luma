@@ -101,6 +101,19 @@ pub fn run(args: &[String]) -> Result<()> {
             }
         }
         st.pal = Palette::new(st.pal.dark, st.accent, st.cfg.look.tint);
+        if let Some(t) = val("local").and_then(|v| v.parse::<u16>().ok()).filter(|v| *v < 1440) {
+            st.cfg.look.schedule.enabled = true;
+            let plan = &mut st.cfg.look.schedule;
+            if has("reverse-day") {
+                std::mem::swap(&mut plan.day, &mut plan.night);
+            }
+            st.now = st.now.div_euclid(86400) * 86400 + i64::from(t) * 60;
+            if has("flip") {
+                st.flipped_period = Some(plan.period(st.now).0);
+            }
+            let dark = plan.dark(st.now, st.flipped_period);
+            st.pal = Palette::new(dark, Color::parse(plan.accent(dark)).unwrap_or(st.accent), st.cfg.look.tint);
+        }
         if has("duo") {
             st.cfg.look.strip_end = "#17d8eb".into();
         }

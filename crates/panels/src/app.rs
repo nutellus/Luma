@@ -437,6 +437,16 @@ impl App {
             }
             Tick::Minute => {
                 self.st.now = util::local_now();
+                let schedule = &self.st.cfg.look.schedule;
+                if schedule.enabled {
+                    if self.st.flipped_period != Some(schedule.period(self.st.now).0) {
+                        self.st.flipped_period = None;
+                    }
+                    if self.st.pal.dark != schedule.dark(self.st.now, self.st.flipped_period) {
+                        self.look();
+                        self.after(Tick::Restyle, 0);
+                    }
+                }
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
@@ -1036,12 +1046,17 @@ impl App {
             Lang::Auto => os::util::language(),
             l => l,
         });
-        let dark = match cfg.look.theme {
-            Theme::Dark => true,
-            Theme::Light => false,
-            Theme::Auto => sys.dark,
+        let schedule = &cfg.look.schedule;
+        let dark = if schedule.enabled {
+            schedule.dark(self.st.now, self.st.flipped_period)
+        } else {
+            match cfg.look.theme {
+                Theme::Dark => true,
+                Theme::Light => false,
+                Theme::Auto => sys.dark,
+            }
         };
-        let accent = match cfg.look.accent.as_str() {
+        let accent = match if schedule.enabled { schedule.accent(dark) } else { cfg.look.accent.as_str() } {
             "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
             c => Color::parse(c),
         };
@@ -1947,7 +1962,18 @@ impl App {
         if !now.alerts.codes {
             self.st.code = None;
         }
+        if was.look.schedule.enabled != now.look.schedule.enabled || was.look.schedule.day != now.look.schedule.day || was.look.schedule.night != now.look.schedule.night {
+            self.st.flipped_period = None;
+        }
         let mut old = was.look.clone();
+        if old.schedule != now.look.schedule {
+            let prior = (self.st.pal.dark, self.st.pal.accent);
+            self.look();
+            if prior != (self.st.pal.dark, self.st.pal.accent) {
+                self.later(Tick::Restyle, 30);
+            }
+            old.schedule.clone_from(&now.look.schedule);
+        }
         if old.strip_color != now.look.strip_color || old.strip_end != now.look.strip_end || old.strip_strength != now.look.strip_strength || old.reverse_strip != now.look.reverse_strip {
             // The strip has its own brush. Moving this slider should not rebuild the glass.
             old.strip_color.clone_from(&now.look.strip_color);

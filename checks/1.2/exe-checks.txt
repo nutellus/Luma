@@ -1,0 +1,14 @@
+Luma 1.2.0-preview.1
+Luma 1.2.0-preview.1 | OK | ru | HTTPS=disabled
+Luma | DirectWrite | 27160 checks | OK
+day.png
+night.png
+temporary.png
+narrow.png
+sunrise.png
+late.png
+day-dock.png
+night-dock.png
+day-pl.png
+night-en.png
+manual.png

@@ -1,0 +1,28 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.230
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling serde v1.0.230
+   Compiling windows-core v0.62.2
+   Compiling serde_derive v1.0.230
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling windows-future v0.3.2
+   Compiling windows-collections v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling serde_spanned v1.1.3
+   Compiling toml_datetime v0.7.5+spec-1.1.0
+   Compiling smooth-shapes v1.2.0-preview.1 (./crates/shapes)
+   Compiling toml v0.9.12+spec-1.1.0
+   Compiling windows v0.62.2
+   Compiling smooth-core v1.2.0-preview.1 (./crates/core)
+   Compiling smooth-motion v1.2.0-preview.1 (./crates/motion)
+   Compiling luma v1.2.0-preview.1 (./runtime)
+   Compiling smooth-platform v1.2.0-preview.1 (./crates/platform)
+   Compiling smooth-compose v1.2.0-preview.1 (./crates/compose)
+   Compiling luma-panels v1.2.0-preview.1 (./crates/panels)
+    Finished `release` profile [optimized] target(s) in 1m 53s

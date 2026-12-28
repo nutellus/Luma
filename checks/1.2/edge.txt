@@ -1,0 +1,20 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.230
+   Compiling serde v1.0.230
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.230
+   Compiling smooth-shapes v1.2.0-preview.1 (./crates/shapes)
+    Finished `release` profile [optimized] target(s) in 1m 32s
+     Running unittests src/lib.rs (target/release/build/smooth-shapes/8eb907e8e2ec5b24/out/smooth_shapes-8eb907e8e2ec5b24)
+
+running 1 test
+Scale 1, samples 316, alpha mean error 0.538/255, max 5.12/255
+Scale 1.25, samples 408, alpha mean error 0.544/255, max 4.50/255
+Scale 1.5, samples 472, alpha mean error 0.480/255, max 4.06/255
+Scale 1.75, samples 560, alpha mean error 0.551/255, max 4.88/255
+Scale 2, samples 648, alpha mean error 0.524/255, max 3.94/255
+test optics::tests::curved_edge_matches_a_supersampled_reference ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.08s

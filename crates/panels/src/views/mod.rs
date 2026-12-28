@@ -98,6 +98,7 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
+        What::Settings(Page::Look) => VIEW | EDIT | ICONS | CLOCK,
         What::Settings(Page::Ai) => VIEW | EDIT | ICONS | LIMITS,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS,
     }

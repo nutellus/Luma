@@ -1,0 +1,201 @@
+   Compiling serde_core v1.0.230
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling syn v3.0.10
+   Compiling serde v1.0.230
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling serde_spanned v1.1.3
+   Compiling toml_datetime v0.7.5+spec-1.1.0
+   Compiling serde_derive v1.0.230
+   Compiling toml v0.9.12+spec-1.1.0
+   Compiling smooth-shapes v1.2.0-preview.1 (./crates/shapes)
+   Compiling smooth-core v1.2.0-preview.1 (./crates/core)
+   Compiling smooth-motion v1.2.0-preview.1 (./crates/motion)
+    Finished `release` profile [optimized] target(s) in 1m 12s
+     Running unittests src/lib.rs (target/release/build/smooth-core/73d4fb1b76b070d6/out/smooth_core-73d4fb1b76b070d6)
+
+running 117 tests
+test agents::tests::a_helper_speaks_through_its_thread ... ok
+test agents::tests::each_state_has_its_meaning ... ok
+test agents::tests::it_is_not_done_while_something_goes_on ... ok
+test agents::tests::only_changes_are_news ... ok
+test calc::tests::works ... ok
+test codes::tests::finds ... ok
+test codes::tests::ignores ... ok
+test config::area_tests::an_explicit_reservation_is_constant_across_height_and_layout_changes ... ok
+test config::area_tests::no_new_work_area_when_importing_a_legacy_profile ... ok
+test config::designs::accepts_old_glass_preserves_capsules_and_bounds_bad_inputs ... ok
+test config::designs::styles_never_export_or_overwrite_private_fields ... ok
+test config::presentation_tests::old_profile_opens_without_overwriting_choices ... ok
+test config::presentation_tests::presets_preserve_data_and_fit_controls ... ok
+test config::schedule_tests::exact_boundary_and_one_off_override ... ok
+test config::schedule_tests::overnight_interval_and_bad_configuration ... ok
+test config::tests::a_broken_file_is_kept ... ok
+test config::tests::limits_count_down_unless_told_otherwise ... ok
+test config::tests::middle_click_keeps_the_old_default_and_remembers_the_choice ... ok
+test config::tests::one_bad_value_costs_one_value ... ok
+test config::tests::round_trip ... ok
+test config::tests::tray_pins_keep_their_order_and_their_place_on_the_bar ... ok
+test config::tests::values_are_clamped ... ok
+test config::tool_tests::keep_custom_orders_and_validate_the_strip_color ... ok
+test config::tool_tests::layout_upgrade_runs_only_once ... ok
+test config::upgrade::migrate_once_preserving_preferences ... ok
+test config::upgrade::presets_keep_pins_and_permissions ... ok
+test config::upgrade_preserves_explicit_placement_choices ... ok
+test date::tests::formats ... ok
+test date::tests::round_trips_and_weekdays ... ok
+test deadlines::tests::debounce_and_cancel ... ok
+test deadlines::tests::no_busy_loop_in_a_game ... ok
+test desk::tests::bounds_are_finite_and_restore_a_valid_header ... ok
+test desk::tests::move_and_restore_across_displays ... ok
+test desk::tests::resize_keeps_opposite_edges_and_fits ... ok
+test edit::tests::selections ... ok
+test edit::tests::typing_and_deleting_polish ... ok
+test feeds::tests::picks_a_london ... ok
+test feeds::tests::reads_contributions ... ok
+test feeds::tests::reads_steam ... ok
+test feeds::tests::reads_weather ... ok
+test i18n::tests::plurals_and_dates ... ok
+test ics::tests::clocks_that_change ... ok
+test ics::tests::daily_keeps_to_its_weekdays ... ok
+test ics::tests::garbage_is_harmless ... ok
+test ics::tests::length_from_duration ... ok
+test ics::tests::monthly_overlapping_weekdays_count_once ... ok
+test ics::tests::monthly_places_among_the_weekdays ... ok
+test ics::tests::monthly_plain_weekdays_include_every_match ... ok
+test ics::tests::monthly_weekdays_are_counted_in_date_order ... ok
+test ics::tests::monthly_weekdays_respect_start_and_until ... ok
+test ics::tests::other_time_zones ... ok
+test ics::tests::rules ... ok
+test ics::tests::rules_that_name_months_and_days ... ok
+test ics::tests::single_folded_and_utc ... ok
+test ics::tests::time_zones_of_outlook ... ok
+test ics::tests::utc_does_not_follow_the_clocks_here ... ok
+test ics::tests::weekly_with_exceptions_and_moves ... ok
+test layout::tests::a_dropped_window_stays_on_its_screen ... ok
+test layout::tests::neighbours_step_back_from_the_one_that_grows ... ok
+test layout::tests::neighbours_wait_for_the_pointer ... ok
+test layout::tests::overflow_keeps_room_for_more ... ok
+test layout::tests::the_row_is_centred_whatever_is_in_it ... ok
+test layout::tests::what_grows_stays_on_the_screen ... ok
+test quickadd::tests::durations ... ok
+test quickadd::tests::understands ... ok
+test release::tests::a_release ... ok
+test release::tests::after_an_update ... ok
+test release::tests::not_a_release ... ok
+test release::tests::told_once ... ok
+test release::tests::versions ... ok
+test removal::tests::a_web_app_is_not_its_browser ... ok
+test removal::tests::by_name_icon_and_place ... ok
+test removal::tests::command_lines ... ok
+test removal::tests::the_neighbour_is_left_alone ... ok
+test removal::tests::the_question_names_what_goes ... ok
+test search::tests::ranks ... ok
+test search::tests::urls_and_shortcuts ... ok
+test sources::expiry::confined_to_stash ... ok
+test sources::tests::allow_explicit_https ... ok
+test sources::tests::no_unc_or_devices ... ok
+test stash::tests::a_picture_stays_a_screenshot ... ok
+test stash::tests::big_pictures_make_room ... ok
+test stash::tests::finds ... ok
+test stash::tests::knows_what_it_is ... ok
+test stash::tests::moves_up_and_forgets ... ok
+test stash::tests::one_flight_per_capture_not_one_per_clipboard_message ... ok
+test stash::tests::reads_what_older_versions_wrote ... ok
+test stash::tests::screenshots ... ok
+test stash::tests::texts_do_not_push_pictures_out ... ok
+test store::tests::a_timer_goes_on ... ok
+test store::tests::broken_file_is_kept ... ok
+test store::tests::reads_what_editors_write ... ok
+test store::tests::screen_time ... ok
+test tasks::tests::a_helper_belongs_to_its_app ... ok
+test tasks::tests::a_message_shows_the_window_in_use ... ok
+test tasks::tests::a_screen_with_only_its_own_windows ... ok
+test tasks::tests::media_owner_needs_one_task_even_with_several_windows ... ok
+test tasks::tests::pins_first_then_open_ones ... ok
+test tasks::tests::pins_that_cannot_be_started_are_exchanged ... ok
+test tasks::tests::pins_that_come_late_still_lead ... ok
+test tasks::tests::profiles_of_a_browser_stay_apart ... ok
+test tasks::tests::whose_window ... ok
+test toast::tests::finds_where_a_click_leads ... ok
+test toast::tests::finds_who_wrote ... ok
+test toast::tests::leaves_the_rest_alone ... ok
+test toast::tests::reads_the_words ... ok
+test tray_menu::tests::exit_returns_to_the_tray_but_switching_away_dismisses_it ... ok
+test tray_menu::tests::panel_activation_during_a_second_click_does_not_cancel_the_handoff ... ok
+test usage::tests::knows_moments ... ok
+test usage::tests::one_account_of_each_service_is_on_the_bar ... ok
+test usage::tests::predicts ... ok
+test usage::tests::reads_claude ... ok
+test usage::tests::reads_t3_code ... ok
+test usage::tests::reads_the_last_codex_line ... ok
+test usage::tests::reads_what_people_write ... ok
+test usage::tests::says_it_once ... ok
+test usage::tests::the_newest_reading_counts ... ok
+
+test result: ok. 117 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/garbage.rs (target/release/build/smooth-core/0e182a91dd4ade87/out/garbage-0e182a91dd4ade87)
+
+running 6 tests
+test calendars ... ok
+test network_answers ... ok
+test plan_limits ... ok
+test releases ... ok
+test text_fields ... ok
+test typed_text ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running unittests src/lib.rs (target/release/build/smooth-motion/57f00b0ca3e3ba76/out/smooth_motion-57f00b0ca3e3ba76)
+
+running 7 tests
+test tests::arrives_and_overshoots_as_configured ... ok
+test tests::calm_never_overshoots ... ok
+test tests::interrupting_does_not_jump ... ok
+test tests::reduced_motion_is_instant ... ok
+test tests::the_wave_starts_at_the_pointer ... ok
+test tests::velocity_is_the_derivative ... ok
+test transition_tests::opening_is_legible_in_between_and_quick_to_settle ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/smooth-shapes/8a4d9a9d808d369c/out/smooth_shapes-8a4d9a9d808d369c)
+
+running 14 tests
+test color::tests::a_dull_colour_becomes_readable_and_keeps_its_hue ... ok
+test color::tests::accent_follows_the_image ... ok
+test color::tests::hsl_round_trip ... ok
+test color::tests::text_is_readable_on_every_accent ... ok
+test optics::corner_tests::cheaper_modes_skip_gpu_passes ... ok
+test optics::corner_tests::corner_matches_inverted_gpu_mapping_at_all_dpi ... ok
+test optics::tests::curved_edge_matches_a_supersampled_reference ... ok
+test optics::tests::edges_refract_but_text_area_stays_clear ... ok
+test optics::tests::flat_has_no_bevel_and_greys_are_preserved ... ok
+test optics::tests::long_dock_preserves_pixel_pitch ... ok
+test optics::tests::primary_text_keeps_contrast_in_the_body ... ok
+test optics::tests::rail_masks_and_gpu_transform_match_the_reference ... ok
+test optics::tests::reflection_tracks_both_edges_and_respects_reduced_motion ... ok
+test optics::tests::small_tiles_are_premultiplied ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+   Doc-tests smooth_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests smooth_motion
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests smooth_shapes
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

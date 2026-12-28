@@ -174,6 +174,7 @@ pub struct General {
 #[serde(default)]
 pub struct Look {
     pub theme: Theme,
+    pub schedule: Schedule,
     pub glass: Glass,
     pub liquid: bool,
     pub intensity: f32,
@@ -359,6 +360,7 @@ impl Default for Look {
     fn default() -> Self {
         Self {
             theme: Theme::Auto,
+            schedule: Schedule::default(),
             glass: Glass::Live,
             liquid: true,
             intensity: 0.70,
@@ -508,6 +510,7 @@ impl Config {
     pub fn repair(&mut self) {
         let bounded = |v: f32, min: f32, max: f32, d: f32| if v.is_finite() { v.clamp(min, max) } else { d };
         self.general.settings = self.general.settings.clean();
+        self.look.schedule.repair();
         self.bar.widget_version = 1;
         self.bar.zoom = bounded(self.bar.zoom, 0.10, 0.52, 0.32);
         self.look.strip_strength = bounded(self.look.strip_strength, 0., 1., 0.72);
@@ -1132,5 +1135,105 @@ mod designs {
             assert_eq!(l.optics(true).follow, *quality != Quality::Economy);
             assert_eq!(l.optics(false).corners, *quality == Quality::High);
         }
+    }
+}
+
+/// Wall-clock time in local minutes. No geolocation, UTC offset or wake-up timer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Schedule {
+    pub enabled: bool,
+    pub day: u16,
+    pub night: u16,
+    pub day_accent: String,
+    pub night_accent: String,
+}
+impl Default for Schedule {
+    fn default() -> Self {
+        Self { enabled: false, day: 480, night: 1200, day_accent: "#7aa2f7".into(), night_accent: "#a78bfa".into() }
+    }
+}
+impl Schedule {
+    fn repair(&mut self) {
+        if self.day >= 1440 || self.night >= 1440 || self.day == self.night {
+            (self.day, self.night) = (480, 1200);
+        }
+        for accent in [&mut self.day_accent, &mut self.night_accent] {
+            if accent != "windows" && (accent.len() > 7 || Color::parse(accent).is_none()) {
+                accent.clear();
+            }
+        }
+    }
+    pub fn change(&mut self, day: bool, v: f32) {
+        let t = (v.clamp(0., 1.) * 95.).round() as u16 * 15;
+        if day && t != self.night {
+            self.day = t;
+        }
+        if !day && t != self.day {
+            self.night = t;
+        }
+    }
+    /// Return the local start and end of the current interval. In a reversed
+    /// schedule, the light interval spans midnight. Skipped minutes are fine.
+    pub fn period(&self, local: i64) -> (i64, i64, bool) {
+        let at = |m: u16| {
+            let boundary = i64::from(m) * 60;
+            local - (local - boundary).rem_euclid(86400)
+        };
+        let (a, b) = (at(self.day), at(self.night));
+        (a.max(b), a.min(b) + 86400, b > a)
+    }
+    pub fn dark(&self, local: i64, flipped: Option<i64>) -> bool {
+        let (start, _, dark) = self.period(local);
+        dark ^ (flipped == Some(start))
+    }
+    pub fn accent(&self, dark: bool) -> &str {
+        if dark {
+            &self.night_accent
+        } else {
+            &self.day_accent
+        }
+    }
+}
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+    #[test]
+    fn exact_boundary_and_one_off_override() {
+        let s = Schedule::default();
+        assert!(!s.enabled);
+        let (day, night) = (8 * 3600, 20 * 3600);
+        for base in [-86400, 0, 86400] {
+            let d = base + day;
+            let n = base + night;
+            assert_eq!(s.period(d - 1), (n - 86400, d, true));
+            assert_eq!(s.period(d), (d, n, false));
+            assert_eq!(s.period(n), (n, d + 86400, true));
+            let flip = Some(s.period(d + 60).0);
+            assert!(s.dark(n - 1, flip));
+            assert!(!s.dark(d + 86400 + 60, flip));
+            assert!(!s.dark(n + 1, Some(n)));
+            assert!(!s.dark(d + 86400, None));
+        }
+    }
+    #[test]
+    fn overnight_interval_and_bad_configuration() {
+        let mut s = Schedule { day: 22 * 60, night: 6 * 60, ..Schedule::default() };
+        for m in 0..1440 {
+            let t = m * 60;
+            let (start, end, dark) = s.period(t);
+            assert!(start <= t && t < end);
+            assert_eq!(dark, (360..1320).contains(&m));
+        }
+        s.change(false, 88. / 95.);
+        assert_eq!(s.night, 360);
+        s.change(true, 1.);
+        assert_eq!(s.day, 1425);
+        let c = Config::parse("[look.schedule]\nenabled=true\nday=65000\nnight=8\nday_accent='http://invalid'");
+        let q = &c.look.schedule;
+        assert!(q.enabled && q.day == 480 && q.night == 1200 && q.day_accent.is_empty());
+        assert_eq!(&Config::parse(&toml::to_string(&c).unwrap()).look.schedule, q);
+        let text = Appearance::export(&c).unwrap();
+        assert!(!text.contains("schedule") && !text.contains("night_accent"));
     }
 }

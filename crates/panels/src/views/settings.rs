@@ -42,7 +42,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 17., 600, c.text);
-    ui.right("1.1", top.inset(9., 0.), 12., 500, c.faint);
+    ui.right("1.2 β", top.inset(9., 0.), 12., 500, c.faint);
     nav.cut_top(5.0);
     let exit = nav.cut_bottom(36.0).inset(0., 2.);
     ui.button(exit, Some(g::SIGN_OUT), tr("Exit Luma"), Kind::Normal, Act::Quit).tip = Some(tr("Restore Windows taskbar").into());
@@ -277,7 +277,12 @@ fn rows(l: &mut List, p: Page) {
         Page::Glass => glass_panel(l, st),
         Page::Look => {
             l.section(tr("Basic controls"));
-            l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            l.toggle(tr("Daily theme"), tr("Switch by local time"), cfg.look.schedule.enabled, |c| c.look.schedule.enabled ^= true);
+            if cfg.look.schedule.enabled {
+                schedule_card(l);
+            } else {
+                l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            }
             let material = if cfg.look.glass == Glass::Solid {
                 tr("Solid")
             } else if cfg.look.liquid {
@@ -286,7 +291,9 @@ fn rows(l: &mut List, p: Page) {
                 tr("Frosted")
             };
             l.button(tr("Glass"), material, tr("Customise"), Act::Open(What::Settings(Page::Glass)));
-            accent(l);
+            if !cfg.look.schedule.enabled {
+                accent(l, None);
+            }
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Appearance file"));
             l.button(tr("Export style"), tr("Colours, layout, glass and motion only"), tr("Save file"), Act::StyleFile(true));
@@ -562,10 +569,79 @@ fn rows(l: &mut List, p: Page) {
 /// Limits from anywhere, in the format of `usage::own`.
 const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
 
-fn accent(l: &mut List) {
+fn schedule_card(l: &mut List) {
+    use smooth_core::color::{rgb, Color};
     let st = l.ui.st;
-    let cur = st.cfg.look.accent.clone();
-    let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 321.0) else { return };
+    let s = &st.cfg.look.schedule;
+    let minute = st.now.rem_euclid(86400) as f32 / 60.;
+    let fmt = |t: u16| format!("{:02}:{:02}", t / 60, t % 60);
+    let r = l.a.cut_top(97.).inset(0., 3.);
+    if !l.dry {
+        let ui = &mut l.ui;
+        let c = ui.c;
+        let (_, until, _) = s.period(st.now);
+        let header = if st.flipped_period.is_some() {
+            tr("Temporary theme")
+        } else if st.pal.dark {
+            tr("Night mode")
+        } else {
+            tr("Day mode")
+        };
+        ui.p.fill(r, ROW_RADIUS, c.card);
+        let bar = r.inset(ROW_PAD + 2., 0.);
+        let top = rect(bar.x, bar.y + 7., bar.w, 22.);
+        ui.text(header, top, 13.5, 600, c.text);
+        ui.right(&format!("{} {}", tr("Until"), fmt((until.rem_euclid(86400) / 60) as u16)), top, 12., 500, c.dim);
+        let y = r.y + 46.;
+        let px = |min: f32| bar.x + bar.w * (min / 1440.);
+        let night = Color::parse(&s.night_accent).unwrap_or(st.accent).mix(rgb(0x151838), 0.50);
+        let day = Color::parse(&s.day_accent).unwrap_or(st.accent).mix(rgb(0xffffee), 0.42);
+        let (a, b, base, centre) = if s.day < s.night { (s.day, s.night, night, day) } else { (s.night, s.day, day, night) };
+        let x1 = px(a as f32);
+        let x2 = px(b as f32);
+        // All stops are strictly ordered even when a transition is at midnight.
+        let width = (x2 - x1).min(16.) / 2.;
+        let mut stops = Vec::with_capacity(6);
+        for (x, col) in [(bar.x, if x1 == bar.x { centre } else { base }), (x1 - width, base), (x1 + width, centre), (x2 - width, centre), (x2 + width, base), (bar.right(), base)] {
+            let u = ((x - bar.x) / bar.w).clamp(0., 1.);
+            if stops.last().is_none_or(|(p, _)| *p < u) {
+                stops.push((u, col));
+            }
+        }
+        ui.p.fill_gradient(rect(bar.x, y - 6., bar.w, 12.), 6., &stops, true);
+        for h in 0..=24 {
+            let x = px(60. * h as f32);
+            if h % 6 == 0 {
+                let left = (x - 20.).clamp(bar.x, bar.right() - 40.);
+                ui.center(&format!("{h:02}:00"), rect(left, y + 13., 40., 18.), 11., 400, c.dim);
+            } else {
+                ui.p.circle(x, y, 1., rgb(0xffffff).alpha(0.65));
+            }
+        }
+        for min in [a, b] {
+            ui.p.segment((px(min as f32), y - 9.), (px(min as f32), y + 9.), 1.4, c.text);
+        }
+        let now = px(minute);
+        ui.p.circle(now, y, 8., rgb(0x161b30));
+        ui.p.circle(now, y, 6., rgb(0xffffff));
+        ui.p.circle(now, y, 3., c.accent);
+    }
+    for (day, label, t) in [(true, tr("Light from"), s.day), (false, tr("Dark from"), s.night)] {
+        l.range(label, t as f32 / 1425., fmt(t), Slide::TimeBoundary(day));
+    }
+    accent(l, Some(false));
+    accent(l, Some(true));
+    l.note(tr("Quick settings switch the theme until the next boundary."));
+}
+
+fn accent(l: &mut List, phase: Option<bool>) {
+    let st = l.ui.st;
+    let look = &st.cfg.look;
+    let (label, cur, subtitle) = match phase {
+        None => (tr("Accent"), look.accent.as_str(), tr("Automatic follows the wallpaper")),
+        Some(dark) => (if dark { tr("Night accent") } else { tr("Day accent") }, look.schedule.accent(dark), ""),
+    };
+    let Some(q) = l.row(label, subtitle, 321.0) else { return };
     let c = l.ui.c;
     let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
     let mut x = q.right();
@@ -592,7 +668,18 @@ fn accent(l: &mut List) {
             "windows" => tr("As in Windows"),
             _ => hex,
         };
-        l.ui.spot(r, name, 13.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(*hex == cur);
+        let spot = l.ui.spot(
+            r,
+            name,
+            13.,
+            Act::Set(Rc::new(move |c| match phase {
+                None => c.look.accent = v.clone(),
+                Some(true) => c.look.schedule.night_accent = v.clone(),
+                Some(false) => c.look.schedule.day_accent = v.clone(),
+            })),
+        );
+        spot.role = Role::Radio(*hex == cur);
+        spot.detail = label.into();
     }
 }
 

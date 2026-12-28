@@ -1,0 +1,7 @@
+Translation keys verified: 699
+Locked packages and vendored files verified: 38
+hashbrown 0.17.2 RUSTSEC-2024-0402 ['>= 0.15.1'] patched
+serde_json 1.0.157 RUSTSEC-2026-0649 ['>= 1.0.157'] patched
+serde_json 1.0.157 RUSTSEC-2026-0650 ['>= 1.0.157'] patched
+serde_json 1.0.157 RUSTSEC-2026-0659 ['>= 1.0.156'] patched
+windows 0.62.2 RUSTSEC-2022-0008 ['>= 0.32.0'] patched

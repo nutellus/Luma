@@ -166,9 +166,15 @@ impl Optics {
                 continue;
             }
             let col = if d < (3.2 * scale + 0.71) {
+                // Refine only silhouettes cutting through a pixel. Flat rails
+                // still use the standard grid. This texture is cached per radius.
+                let n = if d.abs() <= 0.71 && nx * ny != 0. && self.corners && !self.economy { 8 } else { 4 };
+                let inv = 1. / n as f32;
                 let mut sum = [0.; 4];
-                for sy in [-0.375, -0.125, 0.125, 0.375] {
-                    for sx in [-0.375, -0.125, 0.125, 0.375] {
+                for iy in 0..n {
+                    let sy = (iy as f32 + 0.5) * inv - 0.5;
+                    for ix in 0..n {
+                        let sx = (ix as f32 + 0.5) * inv - 0.5;
                         let (u, a, b) = edge(x + sx, y + sy, w, h, radius);
                         let sample = shade(u, a, b);
                         for j in 0..4 {
@@ -176,7 +182,7 @@ impl Optics {
                         }
                     }
                 }
-                sum.map(|v| v * (1. / 16.))
+                sum.map(|v| v * inv * inv)
             } else {
                 shade(d, nx, ny)
             };

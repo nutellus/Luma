@@ -140,6 +140,7 @@ pub enum Slide {
     Saturation,
     Frost,
     Zoom,
+    TimeBoundary(bool),
     StripStrength,
     IconSize,
 }
@@ -178,6 +179,7 @@ pub enum Act {
     HideApp(String),
     ChooseIcon(String),
     EditStrip,
+    FlipTimed,
     StyleFile(bool),
     ResetIcon(String),
     CloseApp(String),
@@ -336,6 +338,7 @@ pub struct State {
     pub accent: Color,
     /// Local time in seconds.
     pub now: i64,
+    pub flipped_period: Option<i64>,
     pub user: String,
 
     pub apps: Vec<os::apps::App>,
@@ -434,6 +437,7 @@ impl State {
             look,
             accent,
             now,
+            flipped_period: None,
             user: String::new(),
             apps: vec![],
             wins: vec![],

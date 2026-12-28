@@ -1,0 +1,46 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.230
+   Compiling syn v3.0.10
+    Checking windows-link v0.2.1
+   Compiling serde v1.0.230
+   Compiling syn v2.0.119
+   Compiling serde_derive v1.0.230
+   Compiling windows-implement v0.60.2
+   Compiling windows-interface v0.59.3
+    Checking windows-result v0.4.1
+    Checking windows-strings v0.5.1
+   Compiling zmij v1.0.23
+    Checking windows-core v0.62.2
+    Checking smooth-shapes v1.2.0-preview.1 (./crates/shapes)
+    Checking hashbrown v0.17.2
+    Checking winnow v1.0.5
+   Compiling serde_json v1.0.157
+    Checking equivalent v1.0.3
+    Checking toml_parser v1.1.7+spec-1.1.0
+    Checking indexmap v2.15.0
+    Checking serde_spanned v1.1.3
+    Checking toml_datetime v0.7.5+spec-1.1.0
+    Checking memchr v2.8.4
+    Checking toml_writer v1.2.0+spec-1.1.0
+    Checking winnow v0.7.15
+    Checking itoa v1.0.19
+    Checking foldhash v0.2.0
+    Checking windows-threading v0.2.1
+    Checking windows-future v0.3.2
+    Checking toml v0.9.12+spec-1.1.0
+    Checking windows-numerics v0.3.1
+    Checking windows-collections v0.3.2
+    Checking smooth-core v1.2.0-preview.1 (./crates/core)
+    Checking windows v0.62.2
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+    Checking smooth-motion v1.2.0-preview.1 (./crates/motion)
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling version_check v0.9.5
+   Compiling winresource v0.1.34
+   Compiling luma v1.2.0-preview.1 (./runtime)
+    Checking smooth-platform v1.2.0-preview.1 (./crates/platform)
+    Checking smooth-compose v1.2.0-preview.1 (./crates/compose)
+    Checking luma-panels v1.2.0-preview.1 (./crates/panels)
+    Finished `release` profile [optimized] target(s) in 46.15s

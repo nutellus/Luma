@@ -731,6 +731,7 @@ impl App {
                 c.frost = (low + (15. - low) * v).round() as u8;
             }),
             Slide::Tint => self.tune(|c| c.tint = 0.3 + 0.65 * v),
+            Slide::TimeBoundary(day) => self.set(|c| c.look.schedule.change(*day, v)),
             Slide::Zoom => self.set(|c| c.bar.zoom = (10. + 42. * v).round() / 100.),
             Slide::StripStrength => self.set(|c| c.look.strip_strength = (100. * v).round() / 100.),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),

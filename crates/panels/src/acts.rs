@@ -123,6 +123,16 @@ impl App {
                 }
             }
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
+            Act::FlipTimed => {
+                let s = &self.st.cfg.look.schedule;
+                if s.enabled {
+                    self.st.now = util::local_now();
+                    let current = s.period(self.st.now).0;
+                    self.st.flipped_period = (self.st.flipped_period != Some(current)).then_some(current);
+                    self.look();
+                    self.after(Tick::Restyle, 0);
+                }
+            }
             Act::EditStrip => {
                 self.st.edit_strip ^= true;
                 self.dirty |= topic::VIEW;
