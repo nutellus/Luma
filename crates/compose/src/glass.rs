@@ -79,7 +79,10 @@ impl Facet {
         Ok(out)
     }
 }
+type ArcCache = Vec<(u32, Rc<Vec<Facet>>)>;
 struct Lighting {
+    arcs: RefCell<ArcCache>,
+    trail: Option<SpringScalarNaturalMotionAnimation>,
     facets: Vec<Facet>,
     bevels: RefCell<Vec<(u32, CompositionNineGridBrush)>>,
     optics: Optics,
@@ -94,7 +97,54 @@ impl Lighting {
         let gleam = if glow.is_some() { Some(texture(gfx, 256, 64, &o.gleam(256, 64))?) } else { None };
         // Preserve the native blur if a compositor refuses the transform graph.
         let facets = if live { Facet::build(gfx, o, scale).unwrap_or_default() } else { Vec::new() };
-        Ok(Self { bevels: RefCell::new(Vec::new()), optics: o, scale, dark, glow, gleam, facets })
+        let trail = if gleam.is_some() {
+            let spring = gfx.compositor.CreateSpringScalarAnimation()?;
+            spring.SetDampingRatio(0.98)?;
+            spring.SetPeriod(span(Spring::new(57., 0.98).period()))?;
+            Some(spring)
+        } else {
+            None
+        };
+        Ok(Self { trail, arcs: RefCell::new(Vec::new()), bevels: RefCell::new(Vec::new()), optics: o, scale, dark, glow, gleam, facets })
+    }
+    /// Four small patches, shared by every matching radius on this monitor.
+    /// No bitmap scales with the width of the monitor. No desktop read-back.
+    fn curves(&self, gfx: &Rc<Gfx>, radius: f32) -> Result<Rc<Vec<Facet>>> {
+        let key = (radius * 8.).round() as u32;
+        let mut cache = self.arcs.borrow_mut();
+        if let Some((_, v)) = cache.iter().find(|p| p.0 == key) {
+            return Ok(v.clone());
+        }
+        let mut items = Vec::with_capacity(4);
+        if let Some(corner) = self.optics.corner(self.scale, key as f32 / 8.) {
+            let c = &gfx.compositor;
+            let source = c.CreateHostBackdropBrush()?;
+            let n = corner.extent;
+            let r = corner.radius;
+            for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
+                let pin = CompositionEffectSourceParameter::Create(h!("scene"))?;
+                let mut fx = Effect::refract(pin.cast()?, corner.matrix(right, bottom));
+                if (self.optics.saturation - 1.).abs() > 0.01 {
+                    fx = Effect::saturation(fx.cast()?, self.optics.saturation);
+                }
+                let src = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+                src.SetSourceParameter(h!("scene"), &source)?;
+                let mask = texture(gfx, n, n, &corner.mask(right, bottom))?;
+                let brush = c.CreateMaskBrush()?;
+                brush.SetMask(&mask)?;
+                brush.SetSource(&src)?;
+                let x = if right { format!("g.w - {r}") } else { format!("{r} - {n}") };
+                let y = if bottom { format!("g.h - {r}") } else { format!("{r} - {n}") };
+                let offset = format!("Vector3(g.px - g.w*g.ax + {x}, g.py - g.h*g.ay + {y}, 0)");
+                items.push(Facet { brush, offset: offset.into(), size: format!("Vector2({n}, {n})").into() });
+            }
+        }
+        let items = Rc::new(items);
+        if cache.len() >= 8 {
+            cache.remove(0);
+        }
+        cache.push((key, items.clone()));
+        Ok(items)
     }
     /// Match the physical radius to 1/8 pixel instead of choosing one of eight
     /// fixed circles. Only the target needs a tile during a spring transition.
@@ -133,6 +183,7 @@ struct Refractor {
 }
 
 pub struct GlassStyle {
+    pub section_fill: f32,
     optics: Optics,
     scale: f32,
     lighting: Option<Rc<Lighting>>,
@@ -154,7 +205,7 @@ impl GlassStyle {
         nine.SetInsets(inset)?;
         nine.SetSource(layer.brush())?;
         let lighting = if optics.liquid && !matches!(backdrop, Backdrop::Solid) { Lighting::new(gfx, optics, scale, dark, matches!(backdrop, Backdrop::Live)).ok().map(Rc::new) } else { None };
-        Ok(GlassStyle { backdrop, optics, scale, lighting, shadow: nine, shadow_reach: reach })
+        Ok(GlassStyle { section_fill: 1., backdrop, optics, scale, lighting, shadow: nine, shadow_reach: reach })
     }
 }
 
@@ -188,6 +239,7 @@ pub struct Shape {
 // One set per outer piece. Inner regions never allocate or sample a backdrop.
 struct Finish {
     facets: RefCell<Option<ContainerVisual>>,
+    caps: RefCell<Option<ContainerVisual>>,
     backdrop: SpriteVisual,
     bevel: SpriteVisual,
     glow: SpriteVisual,
@@ -203,6 +255,7 @@ pub struct Glass {
     props: CompositionPropertySet,
     tint: SpriteVisual,
     glow_size: Cell<Option<(f32, f32, bool)>>,
+    glow_at: Cell<Option<(f32, f32)>>,
     glowing: Cell<bool>,
     lighting: RefCell<Option<Rc<Lighting>>>,
     last_radius: Cell<f32>,
@@ -242,7 +295,7 @@ impl Glass {
         let pos2 = expr(&HSTRING::from(POS))?;
         let pos3 = expr(&HSTRING::from("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?;
         let size = expr(h!("Vector2(g.w, g.h)"))?;
-        let radius = expr(h!("Vector2(Min(g.r, g.h / 2), Min(g.r, g.h / 2))"))?;
+        let radius = expr(h!("Vector2(Min(g.r, Min(g.w,g.h) / 2), Min(g.r, Min(g.w,g.h) / 2))"))?;
 
         let geo = c.CreateRoundedRectangleGeometry()?;
         geo.StartAnimation(h!("Offset"), &pos2)?;
@@ -291,7 +344,7 @@ impl Glass {
             kids.InsertAtTop(&shadow)?;
             kids.InsertAtTop(&body)?;
             kids.InsertAtTop(&rim)?;
-            Some(Box::new(Finish { shadow, backdrop, lens, bevel, glow, rim, facets: RefCell::new(None) }))
+            Some(Box::new(Finish { shadow, backdrop, lens, bevel, glow, rim, facets: RefCell::new(None), caps: RefCell::new(None) }))
         };
         body.Children()?.InsertAtTop(&content)?;
         kids.InsertAtTop(&above)?;
@@ -303,6 +356,7 @@ impl Glass {
             props,
             tint,
             glow_size: Cell::new(None),
+            glow_at: Cell::new(None),
             glowing: Cell::new(false),
             lighting: RefCell::new(None),
             last_radius: Cell::new(-1.),
@@ -346,6 +400,7 @@ impl Glass {
     /// Only the four narrow margins are resampled. Their size/position
     /// expressions follow the same spring as the rounded clip in the parent.
     fn apply_facets(&self, fx: &Finish, lighting: Option<&Lighting>) -> Result<()> {
+        fx.caps.take();
         if let Some(old) = fx.facets.take() {
             fx.backdrop.Parent()?.Children()?.Remove(&old)?;
         }
@@ -364,7 +419,10 @@ impl Glass {
     }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
-        let Some(fx) = self.finish.as_ref() else { return self.tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.section()))?) };
+        let Some(fx) = self.finish.as_ref() else {
+            let paint = p.section();
+            return self.tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(paint.alpha(paint.a * s.section_fill)))?);
+        };
         match &s.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
@@ -422,7 +480,7 @@ impl Glass {
         fade(&fx.glow, None, 0., Duration::ZERO, Duration::ZERO)?;
         self.sync_glow(self.target().rect.h)?;
         self.source.replace(match &s.backdrop {
-            Backdrop::Wallpaper(_, wall) if s.optics.liquid && s.optics.depth > 0. => Some(Refractor { wall: wall.clone(), optics: s.optics, scale: s.scale }),
+            Backdrop::Wallpaper(_, wall) if s.optics.liquid && !s.optics.economy && s.optics.depth > 0. => Some(Refractor { wall: wall.clone(), optics: s.optics, scale: s.scale }),
             _ => None,
         });
         fx.lens.SetBrush(None::<&CompositionBrush>)?;
@@ -458,6 +516,32 @@ impl Glass {
         fx.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
+    fn caps(&self, fx: &Finish, l: &Lighting, r: f32) -> Result<()> {
+        let owner = fx.facets.borrow();
+        let Some(parent) = owner.as_ref() else { return Ok(()) };
+        if let Some(old) = fx.caps.take() {
+            parent.Children()?.Remove(&old)?;
+        }
+        if !l.optics.corners || r < 4. {
+            return Ok(());
+        }
+        let patches = l.curves(&self.gfx, r)?;
+        if patches.is_empty() {
+            return Ok(());
+        }
+        let c = &self.gfx.compositor;
+        let group = c.CreateContainerVisual()?;
+        for patch in patches.iter() {
+            let v = c.CreateSpriteVisual()?;
+            v.SetBrush(&patch.brush)?;
+            v.StartAnimation(h!("Offset"), &self.expr(&patch.offset)?)?;
+            v.StartAnimation(h!("Size"), &self.expr(&patch.size)?)?;
+            group.Children()?.InsertAtTop(&v)?;
+        }
+        parent.Children()?.InsertAtTop(&group)?;
+        fx.caps.replace(Some(group));
+        Ok(())
+    }
     fn rails(&self, r: f32) -> Result<()> {
         let Some(fx) = self.finish.as_ref() else { return Ok(()) };
         if self.last_radius.replace(r) == r {
@@ -465,6 +549,8 @@ impl Glass {
         }
         let style = self.lighting.borrow();
         if let Some(l) = style.as_ref().filter(|_| r > 0.) {
+            // Optional curved sampling may be unavailable on older composition backends.
+            let _ = self.caps(fx, l, r);
             if let Ok(tile) = l.bevel(&self.gfx, r) {
                 return fx.bevel.SetBrush(&tile);
             }
@@ -521,7 +607,21 @@ impl Glass {
         let Some(fx) = self.finish.as_ref() else { return Ok(()) };
         let Some((w, h, edge)) = self.glow_size.get() else { return Ok(()) };
         if let Some((x, y)) = point {
-            fx.glow.SetOffset(Vector3 { X: x - w / 2., Y: if edge { self.target().rect.y } else { y - h / 2. }, Z: 0. })?;
+            let tx = x - w / 2.;
+            let ty = if edge { self.target().rect.y } else { y - h / 2. };
+            let last = self.glow_at.replace(Some((tx, ty)));
+            let style = self.lighting.borrow();
+            if let Some(spring) = style.as_ref().and_then(|l| l.trail.as_ref()).filter(|_| last.is_some_and(|p| p.1 == ty) && edge && self.glowing.get()) {
+                if last != Some((tx, ty)) {
+                    spring.SetFinalValue(&single(tx)?)?;
+                    fx.glow.StartAnimation(h!("Offset.X"), spring)?;
+                }
+            } else {
+                if edge {
+                    fx.glow.StopAnimation(h!("Offset.X"))?;
+                }
+                fx.glow.SetOffset(Vector3 { X: tx, Y: ty, Z: 0. })?;
+            }
         }
         let on = point.is_some();
         if self.glowing.replace(on) != on {
@@ -594,6 +694,9 @@ impl Glass {
 
     /// Head for a shape. `None` jumps there.
     pub fn move_to(&self, s: Shape, spring: Option<Spring>) -> Result<()> {
+        self.morph(s, spring, false)
+    }
+    fn morph(&self, s: Shape, spring: Option<Spring>, opening: bool) -> Result<()> {
         let now = Instant::now();
         self.rails(s.radius)?;
         if self.glow_size.get().is_some() && self.target().rect.h != s.rect.h {
@@ -608,7 +711,8 @@ impl Glass {
             if a.target() == target[i] && (spring.is_some() || a.settled(now)) {
                 continue;
             }
-            drive(&self.gfx.compositor, &self.props, NAMES[i], a, target[i], spring, now)?;
+            let curve = if opening && i == 2 { spring.map(Spring::wider) } else { spring };
+            drive(&self.gfx.compositor, &self.props, NAMES[i], a, target[i], curve, now)?;
         }
         Ok(())
     }
@@ -704,7 +808,7 @@ impl Glass {
         } else {
             self.show()?;
             self.move_to(Shape { rect: seed, radius: end.radius.min(seed.h.min(seed.w) * 0.5) }, None)?;
-            self.move_to(end, on)?;
+            self.morph(end, on, true)?;
         }
         let delay = if interrupted { Duration::ZERO } else { time.mul_f32(0.32) };
         for layer in [&self.content, &self.above] {

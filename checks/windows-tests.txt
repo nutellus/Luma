@@ -1,9 +1,10 @@
 
-running 33 tests
+running 34 tests
 test apps::tests::a_shortcut_with_arguments_does_not_own_the_program ... ok
 test apps::tests::dir_watcher_hears_added_and_removed_shortcuts ... ok
 test audio::tests::a_tone_lights_up_its_band ... ok
 test clipboard::tests::transparent_pictures_lie_on_white ... ok
+test desktop::remember_is_bounded_and_restores_once ... ok
 test desktop::tests::cycles_only_installed_layouts ... ok
 test desktop::tests::short_codes_are_language_not_country ... ok
 test image::tests::blur_keeps_brightness ... ok
@@ -34,5 +35,5 @@ test wins::tests::click_through_and_overlay_styles ... ok
 test wins::tests::games_windows_has_seen_are_listed ... ignored, needs a computer that has played something
 test wins::tests::request_targets_the_same_process_and_allows_cancellation ... ok
 
-test result: ok. 32 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 33 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.20s
 

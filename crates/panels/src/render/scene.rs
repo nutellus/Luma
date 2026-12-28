@@ -142,16 +142,18 @@ pub(super) fn browser(gfx: &Rasterizer, w: f32, h: f32, light: bool) -> Result<R
 
 /// Relative aperture and opacity for --render motion. The end keyframe
 /// is followed by 0.64 seconds of rest. Opacity is a reference approximation.
-pub(super) fn phase(ms: u32) -> (f32, f32) {
+pub(super) fn phase(ms: u32) -> (f32, f32, f32) {
     let m = smooth_motion::Motion::default();
     let t = ms as f32 / 1000.;
     if ms < 900 {
         let q = (t / (m.popover().as_secs_f32() * 0.6)).min(1.);
-        (m.unfold().unwrap().sample(0., 0., 1., t).0, 1. - 0.84 * (1. - q).powi(3))
+        let s = m.unfold().unwrap();
+        (s.sample(0., 0., 1., t).0, s.wider().sample(0., 0., 1., t).0, 1. - 0.84 * (1. - q).powi(3))
     } else {
         let d = m.close().as_secs_f32();
         let k = ((t - 0.9) / d).clamp(0., 1.);
-        (smooth_motion::Spring::new(6.6 / d, 1.).sample(1., 0., 0., k * d).0, 1. - k * k)
+        let f = smooth_motion::Spring::new(6.6 / d, 1.).sample(1., 0., 0., k * d).0;
+        (f, f, 1. - k * k)
     }
 }
 

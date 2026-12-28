@@ -68,17 +68,21 @@ pub fn draw(ui: &mut Ui, i: Island) {
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, if st.cfg.bar.unified { crate::layout::inner_radius(a.h) } else { a.h / 2. }, whole.1);
+        let s = ui.spot(a, &whole.0, if st.cfg.bar.unified { st.cfg.bar.frame.radius(a.h) } else { a.h / 2. }, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
         // Without words on it, it says them when pointed at.
         s.tip = match i {
             Island::Keyboard => Some(format!("{}  ·  Win + Space", if st.keyboard.name.is_empty() { tr("Keyboard layout") } else { &st.keyboard.name })),
+            Island::Bin => Some(tr("Recycle Bin").into()),
             Island::Desktop => Some(format!("{}  ·  Win + D", tr("Show desktop"))),
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             _ => None,
         };
+    }
+    if st.cfg.bar.unified && st.cfg.bar.frame == smooth_core::config::Frame::Dock && matches!(i, Island::Apps | Island::Status) && st.cfg.bar.order.first() != Some(&i) {
+        ui.p.fill(rect(0., h * 0.26, 1., h * 0.48), 0.5, c.text.alpha(0.19));
     }
     island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
 }
@@ -88,6 +92,7 @@ fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
     match i {
         Island::Keyboard => st.keyboard.name.clone(),
+        Island::Bin => tr("Open Recycle Bin in Explorer").into(),
         Island::Desktop => tr("Click again to restore the windows").into(),
         Island::Memory if s.mem_total > 0 => format!("{}, {}", percent(s.mem_used as f32 / s.mem_total as f32), bytes(s.mem_used)),
         Island::Cpu => percent(s.cpu),
@@ -131,6 +136,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Keyboard => Some((tr("Keyboard layout").into(), Act::CycleLayout)),
+        Island::Bin => Some((tr("Recycle Bin").into(), Act::OpenBin)),
         Island::Desktop => Some((tr("Show desktop").into(), Act::ToggleDesktop)),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
@@ -285,6 +291,19 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             return f.add(46., |ui, r| {
                 let code = if st.keyboard.code.is_empty() { "–" } else { &st.keyboard.code };
                 ui.center(code, r, if code.len() > 2 { 11.5 } else { 13. }, 600, c.text);
+            })
+        }
+        Island::Bin => {
+            return f.add(38., |ui, r| {
+                let (x, y) = r.center_point();
+                let body = rect(x - 6., y - 4., 12., 13.);
+                ui.p.fill(body, 2.7, c.accent.alpha(0.18));
+                ui.p.stroke(body, 2.7, 1.35, c.text);
+                for dx in [-2., 2.] {
+                    ui.p.segment((x + dx, y - 1.), (x + dx, y + 5.5), 1.25, c.text);
+                }
+                ui.p.fill(rect(x - 8.5, y - 7., 17., 1.5), 0.75, c.text);
+                ui.p.fill(rect(x - 3., y - 9.4, 6., 1.65), 0.8, c.text);
             })
         }
         Island::Desktop => {

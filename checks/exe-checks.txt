@@ -1,14 +1,14 @@
 Luma-Offline.exe
-Luma 1.0.0
+Luma 1.1.0
 --version passed
-Luma 1.0.0 | OK | ru | HTTPS=disabled
+Luma 1.1.0 | OK | ru | HTTPS=disabled
 --check passed
 Luma | DirectWrite | 27160 checks | OK
 --check-layout passed
 Luma.exe
-Luma 1.0.0
+Luma 1.1.0
 --version passed
-Luma 1.0.0 | OK | ru | HTTPS=manual-only
+Luma 1.1.0 | OK | ru | HTTPS=manual-only
 --check passed
 Luma | DirectWrite | 27160 checks | OK
 --check-layout passed

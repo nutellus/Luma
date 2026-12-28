@@ -29,8 +29,6 @@ pub struct Cx<'a> {
 }
 
 const TILE: f32 = 480.0;
-/// How much an icon grows right under the pointer.
-const GROWTH: f32 = 1.26;
 
 pub fn px(r: Rect, k: f32) -> Rect {
     let (x, y) = ((r.x * k).round(), (r.y * k).round());
@@ -221,7 +219,7 @@ pub enum Poke {
     Dip,
 }
 /// How far a hop goes when something opens, and when it only comes to the front.
-pub const LEAP: f32 = 15.0;
+pub const LEAP: f32 = 11.0;
 pub const STEP: f32 = 6.0;
 
 /// One content of the glass. Another panel is a new page fading in; another list under the
@@ -486,7 +484,7 @@ impl Page {
                     if fresh && s.magnify {
                         holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 80.0 * k, GROWTH)?;
+                            cx.lens.attach(&holder.cast()?, cx.st.cfg.bar.slot() * 2.2 * k, self.ground(cx, r.h))?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
@@ -540,7 +538,7 @@ impl Page {
         let v: Visual = l.visual.cast()?;
         match p {
             _ if cx.motion.reduced => Ok(()),
-            Poke::Down => scale(&v, None, 0.8, cx.motion.feedback(), Duration::ZERO),
+            Poke::Down => scale(&v, None, 0.91, cx.motion.feedback(), Duration::ZERO),
             Poke::Up => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             // A smaller hop takes less time.
@@ -807,7 +805,7 @@ impl Surface {
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
-        Shape { rect: px(r, cx.scale), radius: if self.glass.section() { crate::layout::inner_radius(r.h).min(r.w * 0.5) } else { views::radius(&self.what, r.h) } * cx.scale }
+        Shape { rect: px(r, cx.scale), radius: if self.glass.section() { cx.st.cfg.bar.frame.radius(r.h).min(r.w * 0.5) } else { views::radius(&self.what, r.h) } * cx.scale }
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {

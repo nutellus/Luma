@@ -73,7 +73,13 @@ impl Lane {
     }
     /// A static, opaque gradient. Keep the middle quiet under the controls,
     /// shift the hue gently toward opposite ends of the free edge.
-    pub fn stops(p: &Palette, choice: &str) -> [(f32, Color); 9] {
+    #[cfg(test)]
+    fn stops(p: &Palette, choice: &str) -> [(f32, Color); 9] {
+        Self::gradient(p, &smooth_core::config::Look { strip_color: choice.to_owned(), ..Default::default() })
+    }
+    pub fn gradient(p: &Palette, look: &smooth_core::config::Look) -> [(f32, Color); 9] {
+        let choice = look.strip_color.as_str();
+        let other = Color::parse(&look.strip_end);
         let color = Color::parse(choice).unwrap_or(p.accent);
         let (h, s, l) = color.hsl();
         let k = if choice == "plain" {
@@ -83,17 +89,32 @@ impl Lane {
         } else {
             0.56
         };
+        let k = k * look.strip_strength / 0.72;
         let tone = |angle: f32, weight: f32| {
-            let tint = Color::from_hsl(h + angle, s.min(0.87), l.clamp(0.48, 0.68));
+            let tint = if let Some(end) = other {
+                let t = ((angle + 20.) / 40.).clamp(0., 1.);
+                color.mix(end, t * t * (3. - 2. * t))
+            } else {
+                Color::from_hsl(h + angle, s.min(0.87), l.clamp(0.48, 0.68))
+            };
             let blend = |weight| p.solid.mix(tint, k * weight).alpha(1.);
             let mixed = blend(weight);
             if mixed.contrast(p.text) >= 4.5 {
                 mixed
             } else {
-                blend(weight * 0.74)
+                let (mut lo, mut hi) = (0., weight);
+                for _ in 0..6 {
+                    let m = (lo + hi) * 0.5;
+                    if blend(m).contrast(p.text) >= 4.5 {
+                        lo = m
+                    } else {
+                        hi = m
+                    }
+                }
+                blend(lo)
             }
         };
-        [
+        let mut stops = [
             (0., tone(-37., 0.255)),
             (0.092, tone(-25., 0.45)),
             (0.235, tone(-9., 0.31)),
@@ -103,7 +124,15 @@ impl Lane {
             (0.765, tone(10., 0.31)),
             (0.908, tone(25., 0.45)),
             (1., tone(37., 0.255)),
-        ]
+        ];
+        if look.reverse_strip {
+            for i in 0..4 {
+                let a = stops[i].1;
+                stops[i].1 = stops[8 - i].1;
+                stops[8 - i].1 = a;
+            }
+        }
+        stops
     }
 }
 
@@ -164,5 +193,20 @@ fn free_edge_is_opaque_and_legible_in_both_themes() {
                 assert!(c.a == 1. && c.contrast(p.text) > 4.5);
             }
         }
+    }
+}
+
+#[test]
+fn two_tone_strip_swaps_stops_without_changing_geometry() {
+    let p = Palette::new(true, Color::WHITE, 0.64);
+    let mut look = smooth_core::config::Look { strip_color: "#ff5757".into(), strip_end: "#00eeff".into(), strip_strength: 1., ..Default::default() };
+    let forward = Lane::gradient(&p, &look);
+    look.reverse_strip = true;
+    let back = Lane::gradient(&p, &look);
+    assert_ne!(forward[1].1, forward[7].1);
+    for i in 0..9 {
+        assert_eq!(forward[i].0, back[i].0);
+        assert_eq!(forward[i].1, back[8 - i].1);
+        assert!(back[i].1.contrast(p.text) >= 4.5);
     }
 }

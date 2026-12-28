@@ -117,6 +117,8 @@ pub enum Field {
     Limits,
     Name,
     Font,
+    StripStart,
+    StripEnd,
     Filter,
     /// The search in what was copied.
     Clips,
@@ -137,6 +139,8 @@ pub enum Slide {
     Highlights,
     Saturation,
     Frost,
+    Zoom,
+    StripStrength,
     IconSize,
 }
 
@@ -173,6 +177,8 @@ pub enum Act {
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
+    EditStrip,
+    StyleFile(bool),
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
@@ -181,6 +187,7 @@ pub enum Act {
     CloseWindow(isize),
     CycleLayout,
     ToggleDesktop,
+    OpenBin,
     Media(os::media::Cmd),
     Timer(i64),
     Focus,
@@ -339,6 +346,9 @@ pub struct State {
     pub active: isize,
     pub keyboard: os::desktop::InputLayout,
     pub start_tab: StartTab,
+    pub pin_drag: Option<PinDrag>,
+    pub demo_pointer: Option<f32>,
+    pub edit_strip: bool,
     pub attention: HashSet<isize>,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
@@ -432,6 +442,9 @@ impl State {
             active: 0,
             keyboard: Default::default(),
             start_tab: StartTab::Quick,
+            pin_drag: None,
+            demo_pointer: None,
+            edit_strip: false,
             attention: Default::default(),
             agents: None,
             tasks: vec![],
@@ -675,4 +688,42 @@ mod tests {
         }
         assert!(st.agenda(d.add(2)).is_empty());
     }
+}
+
+/// Separate the draft from the real pins. Capture loss, Escape and changes to
+/// the underlying app list can then discard the draft without undoing edits.
+pub struct PinDrag {
+    pub id: String,
+    original: Vec<String>,
+    pub order: Vec<String>,
+}
+impl PinDrag {
+    pub fn new(id: String, pins: Vec<String>) -> Self {
+        Self { id, original: pins.clone(), order: pins }
+    }
+    pub fn over(&mut self, other: &str) -> bool {
+        let at = |s: &str| self.order.iter().position(|k| k == s);
+        let (Some(a), Some(b)) = (at(&self.id), at(other)) else { return false };
+        if a == b {
+            return false;
+        }
+        smooth_core::layout::move_item(&mut self.order, a, b);
+        true
+    }
+    pub fn finish(self, current: &[String]) -> Option<Vec<String>> {
+        (self.original == current && self.original != self.order).then_some(self.order)
+    }
+}
+#[test]
+fn pin_drag_is_a_transaction() {
+    let pins = vec!["A".to_owned(), "B".to_owned(), "C".to_owned()];
+    let mut draft = PinDrag::new("A".into(), pins.clone());
+    assert!(!draft.over("missing"));
+    assert!(draft.over("C"));
+    assert!(!draft.over("A"));
+    assert_eq!(draft.finish(&pins).unwrap(), ["B", "C", "A"]);
+    let mut draft = PinDrag::new("B".into(), pins.clone());
+    assert!(draft.over("A"));
+    assert!(draft.finish(&pins[..2]).is_none());
+    assert_eq!(pins, ["A", "B", "C"]);
 }

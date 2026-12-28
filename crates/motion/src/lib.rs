@@ -11,6 +11,11 @@ pub struct Spring {
 }
 
 impl Spring {
+    /// Let the width lead the height slightly during the opening stroke.
+    pub fn wider(self) -> Self {
+        Self::new(self.omega * 1.13, self.zeta)
+    }
+
     pub const fn new(omega: f32, zeta: f32) -> Self {
         Self { omega, zeta }
     }
@@ -170,7 +175,7 @@ impl Motion {
     }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
-        self.spring(28.0, 0.92)
+        self.spring(37.0, 0.92)
     }
     /// The frame and all its sections have identical settling times.
     pub fn reflow(&self) -> Option<Spring> {
@@ -178,7 +183,7 @@ impl Motion {
     }
     /// The clip grows from its trigger, without scaling the text.
     pub fn unfold(&self) -> Option<Spring> {
-        self.spring(32., 0.93)
+        self.spring(34., 0.90)
     }
     pub fn glide(&self) -> Duration {
         self.time(188.)
@@ -193,7 +198,7 @@ impl Motion {
         self.time(80.0)
     }
     pub fn popover(&self) -> Duration {
-        self.time(135.0)
+        self.time(115.0)
     }
     /// Coming over the edge of the screen. `near` is 1 at the pointer and falls to 0 far from it:
     /// what is close swings the most, so the bar looks fullest where the pointer is.
@@ -210,7 +215,7 @@ impl Motion {
     }
     /// Something small that was let go, or has just appeared.
     pub fn bounce(&self) -> Option<Spring> {
-        self.spring(25.0, 0.42)
+        self.spring(31.0, 0.71)
     }
     /// What hangs on the pointer swings back.
     pub fn swing(&self) -> Option<Spring> {
@@ -221,7 +226,7 @@ impl Motion {
         if self.style == Style::Calm {
             Duration::ZERO
         } else {
-            self.time(520.0)
+            self.time(385.0)
         }
     }
     /// Light spreading from a click.
@@ -313,6 +318,9 @@ mod transition_tests {
         let s = m.unfold().unwrap();
         let phase = |ms: f32| s.sample(0., 0., 1., ms / 1000.).0;
         assert!((0.3..0.65).contains(&phase(50.)));
+        let width = s.wider().sample(0., 0., 1., 0.05).0;
+        assert!(width > phase(50.) + 0.035 && width < phase(50.) + 0.12);
+        assert!(s.wider().sample(0., 0., 1., 0.21).0 > 0.996);
         assert!(phase(170.) > 0.97 && s.overshoot() < 0.003);
         let reduced = Motion { reduced: true, ..m };
         assert!(reduced.unfold().is_none() && reduced.glide().is_zero() && reduced.close().is_zero());

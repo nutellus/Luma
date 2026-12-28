@@ -294,6 +294,7 @@ impl Overlay {
         };
         self.painted = None;
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), st.cfg.look.optics(!motion.reduced), st.pal.dark)?;
+        self.style.section_fill = st.cfg.bar.frame.fill();
         if let Some(d) = &self.dock {
             d.glass.style(&self.style, &st.pal)?;
         }
@@ -337,6 +338,9 @@ impl Overlay {
 
     /// Only fill the measured free area below a window spanning this monitor.
     /// The non-interactive base has no input region or desktop capture.
+    pub fn invalidate_strip(&mut self) {
+        self.painted = None;
+    }
     fn base_layer(&mut self, st: &State) -> Result<()> {
         use windows_numerics::{Vector2, Vector3};
         let bottom = st.cfg.bar.edge == Edge::Bottom;
@@ -350,7 +354,7 @@ impl Overlay {
             let brush = c.CreateLinearGradientBrush()?;
             brush.SetStartPoint(Vector2 { X: 0., Y: 0. })?;
             brush.SetEndPoint(Vector2 { X: 1., Y: 0. })?;
-            for (at, color) in layout::Lane::stops(&st.pal, &st.cfg.look.strip_color) {
+            for (at, color) in layout::Lane::gradient(&st.pal, &st.cfg.look) {
                 brush.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, smooth_compose::glass::ui_color(color))?)?;
             }
             self.base.SetSize(Vector2 { X: self.m.w as f32, Y: self.lane.pixels as f32 })?;
@@ -382,9 +386,9 @@ impl Overlay {
             return Ok(());
         }
         let Some(bounds) = self.lane.frame(st, self.scale, places, self.alone) else { return Ok(()) };
-        let shape = Shape { rect: px(bounds, self.scale), radius: layout::dock_radius(bounds.h) * self.scale };
+        let shape = Shape { rect: px(bounds, self.scale), radius: st.cfg.bar.frame.radius(bounds.h) * self.scale };
         if let Some(d) = &mut self.dock {
-            if d.bounds != bounds {
+            if d.bounds != bounds || d.glass.target().radius != shape.radius {
                 d.bounds = bounds;
                 d.glass.move_to(shape, if self.unseen || !self.side.shows(Island::Pill) { None } else { motion.reflow() })?;
             }
@@ -407,6 +411,7 @@ impl Overlay {
 
     /// Bring everything on this screen in line with the state.
     pub fn refresh(&mut self, st: &State, motion: Motion, shown: &Shown, dirty: u32) -> Result<()> {
+        self.lens.configure(st.cfg.bar.zoom)?;
         if self.kept_off {
             return Ok(());
         }
@@ -696,7 +701,7 @@ impl Overlay {
         }
         if let Some(d) = self.dock.as_ref().filter(|_| self.side.shows(Island::Pill)) {
             let r = px(d.bounds, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (layout::dock_radius(d.bounds.h) * k) as i32));
+            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (st.cfg.bar.frame.radius(d.bounds.h) * k) as i32));
         }
         let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| b.1.rect).collect();
         for r in resting {

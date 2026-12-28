@@ -117,3 +117,96 @@ pub fn colour(link: &Link) {
         STATE.store(IDLE, SeqCst);
     });
 }
+
+/// Only parse a bounded, local .luma document. No open-by-association or app launch.
+fn transfer(path: &str, text: Option<String>) -> std::result::Result<Option<Box<smooth_core::config::Appearance>>, ()> {
+    use std::{io::Read, os::windows::fs::MetadataExt};
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+    let file = std::path::Path::new(path);
+    if !smooth_platform::util::local_path(path) || !file.extension().is_some_and(|e| e.eq_ignore_ascii_case("luma")) {
+        return Err(());
+    }
+    for component in file.ancestors() {
+        match std::fs::symlink_metadata(component) {
+            Ok(m) if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && component == file && text.is_some() => {}
+            _ => return Err(()),
+        }
+    }
+    if let Some(t) = text {
+        smooth_core::store::write_atomic(file, t.as_bytes()).map_err(|_| ())?;
+        return Ok(None);
+    }
+    let mut buffer = String::new();
+    std::fs::File::open(file).map_err(|_| ())?.take(8193).read_to_string(&mut buffer).map_err(|_| ())?;
+    smooth_core::config::Appearance::parse(&buffer).map(|s| Some(Box::new(s))).ok_or(())
+}
+fn style_file(save: bool) -> Result<Option<String>> {
+    unsafe {
+        let d: IFileDialog = if save { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)? } else { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)? };
+        let name = HSTRING::from(tr("Appearance file"));
+        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: w!("*.luma") }])?;
+        d.SetDefaultExtension(w!("luma"))?;
+        if save {
+            d.SetFileName(w!("Luma.luma"))?;
+        }
+        d.SetOptions(d.GetOptions()? | FOS_DONTADDTORECENT | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | if save { FOS_OVERWRITEPROMPT } else { FOS_FILEMUSTEXIST })?;
+        if let Err(e) = d.Show(None) {
+            if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {
+                return Ok(None);
+            }
+            return Err(e);
+        }
+        Ok(Some(smooth_platform::util::take(d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?)))
+    }
+}
+pub fn style(link: &Link, export: Option<String>) {
+    let link = link.clone();
+    // Give the common dialog its own STA and a full stack. Avoid changing
+    // the COM apartment of a generic worker.
+    let on_failure = link.clone();
+    if std::thread::Builder::new()
+        .name("appearance".into())
+        .spawn(move || unsafe {
+            let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            if init.is_err() {
+                link.send(Msg::Appearance(Err(())));
+                return;
+            }
+            let result = style_file(export.is_some());
+            CoUninitialize();
+            match result {
+                Ok(None) => {}
+                Ok(Some(path)) => link.send(Msg::Appearance(transfer(&path, export))),
+                Err(_) => link.send(Msg::Appearance(Err(()))),
+            }
+        })
+        .is_err()
+    {
+        on_failure.send(Msg::Appearance(Err(())));
+    }
+}
+
+#[test]
+fn style_files_are_bounded_and_roundtrip_on_local_drive() {
+    use smooth_core::config::{Appearance, Config, Frame};
+    let mut c = Config::default();
+    c.bar.frame = Frame::Dock;
+    let text = Appearance::export(&c).unwrap();
+    let dir = std::env::temp_dir().join(format!("LumaStyle-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let file = dir.join("Тест.LUMA");
+    let path = file.to_str().unwrap();
+    assert!(transfer(path, Some(text.clone())).unwrap().is_none());
+    let mut copy = Config::default();
+    transfer(path, None).unwrap().unwrap().apply(&mut copy);
+    assert_eq!(copy.bar.frame, Frame::Dock);
+    assert!(transfer(r"\\server\share\ignored.luma", None).is_err());
+    assert!(transfer(r"C:\ignored.luma:other.luma", None).is_err());
+    assert!(transfer(dir.join("test.exe").to_str().unwrap(), Some(text.clone())).is_err());
+    assert!(!dir.join("test.exe").exists());
+    std::fs::write(&file, text + &" ".repeat(8193)).unwrap();
+    assert!(transfer(path, None).is_err());
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

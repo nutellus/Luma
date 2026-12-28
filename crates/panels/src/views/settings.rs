@@ -42,7 +42,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
     ui.text(smooth_core::APP, top, 17., 600, c.text);
-    ui.right("1.0", top.inset(9., 0.), 12., 500, c.faint);
+    ui.right("1.1", top.inset(9., 0.), 12., 500, c.faint);
     nav.cut_top(5.0);
     let exit = nav.cut_bottom(36.0).inset(0., 2.);
     ui.button(exit, Some(g::SIGN_OUT), tr("Exit Luma"), Kind::Normal, Act::Quit).tip = Some(tr("Restore Windows taskbar").into());
@@ -236,6 +236,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Status => tr("Clock and status"),
         Island::Keyboard => tr("Keyboard layout"),
         Island::Desktop => tr("Show desktop"),
+        Island::Bin => tr("Recycle Bin"),
         Island::Tray => tr("Tray icons"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
@@ -287,6 +288,9 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Glass"), material, tr("Customise"), Act::Open(What::Settings(Page::Glass)));
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.section(tr("Appearance file"));
+            l.button(tr("Export style"), tr("Colours, layout, glass and motion only"), tr("Save file"), Act::StyleFile(true));
+            l.button(tr("Import style"), tr("Keeps pins, widgets and personal settings"), tr("Choose"), Act::StyleFile(false));
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
@@ -316,7 +320,11 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Islands"));
             l.toggle(tr("Keyboard layout"), tr("Click the language to switch layouts"), cfg.bar.order.contains(&Island::Keyboard), |c| c.bar.toggle_widget(Island::Keyboard));
+            if cfg.bar.order.contains(&Island::Keyboard) {
+                l.toggle(tr("Remember language by app"), tr("While the widget is visible. Cleared on exit."), cfg.bar.remember_layout, |c| c.bar.remember_layout ^= true);
+            }
             l.toggle(tr("Show desktop"), tr("Click again to restore the windows"), cfg.bar.order.contains(&Island::Desktop), |c| c.bar.toggle_widget(Island::Desktop));
+            l.toggle(tr("Recycle Bin"), tr("Open Recycle Bin in Explorer"), cfg.bar.order.contains(&Island::Bin), |c| c.bar.toggle_widget(Island::Bin));
             l.button(tr("Widgets"), tr("Widget order and visibility"), tr("Customise"), Act::Open(What::Settings(Page::Widgets)));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             if cfg.bar.order.contains(&Island::Disk) {
@@ -326,6 +334,10 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             l.range(tr("App icon size"), (cfg.bar.icon_size - Bar::ICON_SIZE_MIN) / (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN), format!("{} {}", cfg.bar.icon_size, tr("px")), Slide::IconSize);
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            if cfg.bar.magnify {
+                l.range(tr("Dock zoom"), (cfg.bar.zoom - 0.1) / 0.42, format!("+{:.0}%", cfg.bar.zoom * 100.), Slide::Zoom);
+            }
+            l.toggle(tr("Launch animation"), "", cfg.bar.launch_motion, |c| c.bar.launch_motion ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
@@ -353,6 +365,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
             l.note(tr("Start opens Quick access. Use + in All apps to pin an app. Ctrl + Tab changes tabs."));
+            l.note(tr("Drag pinned apps to change their order. Esc cancels the move."));
             l.toggle(tr("Recent files tab"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("All apps tab"), tr("Search still finds every app"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.section(tr("Good to know"));
@@ -650,7 +663,20 @@ fn glass_panel(l: &mut List, st: &State) {
         "",
         &[("Liquid Glass", !solid && look.liquid, material(true)), (tr("Frosted"), !solid && !look.liquid, material(false)), (tr("Solid"), solid, Rc::new(|c| c.look.glass = Glass::Solid))],
     );
+    if !solid && look.liquid {
+        finishes(l);
+        l.pick(tr("Optical quality"), "", picks!(look.quality,look.quality;tr("High")=>Quality::High,tr("Balanced")=>Quality::Balanced,tr("Eco")=>Quality::Economy));
+    }
     strip_colors(l);
+    if look.strip_color != "plain" {
+        l.range(tr("Gradient strength"), look.strip_strength, format!("{:.0}%", 100. * look.strip_strength), Slide::StripStrength);
+        l.button(tr("Two colours"), tr("Set the endpoints or reverse the gradient"), if st.edit_strip { tr("Collapse") } else { tr("Customise") }, Act::EditStrip);
+        if st.edit_strip {
+            l.field(tr("Start colour"), tr("Empty uses the accent"), Field::StripStart, "#A588FF");
+            l.field(tr("End colour"), tr("Empty uses neighbouring hues"), Field::StripEnd, "#64CCFF");
+            l.toggle(tr("Reverse direction"), "", look.reverse_strip, |c| c.look.reverse_strip ^= true);
+        }
+    }
     if !st.look.transparency {
         l.note(tr("Transparency effects are off in Windows."));
     }
@@ -670,7 +696,11 @@ fn glass_panel(l: &mut List, st: &State) {
             l.range(tr("Lens depth"), look.depth, percent(look.depth), Slide::Depth);
             l.range(tr("Light intensity"), look.highlights, percent(look.highlights), Slide::Highlights);
             l.toggle(tr("Edge colours"), "", look.chroma, |c| c.look.chroma ^= true);
-            l.toggle(tr("Light follows pointer"), "", look.follow_light, |c| c.look.follow_light ^= true);
+            if look.quality != Quality::Economy {
+                l.toggle(tr("Light follows pointer"), "", look.follow_light, |c| c.look.follow_light ^= true);
+            } else {
+                l.note(tr("Eco keeps the edge lighting and turns off refraction and pointer light."));
+            }
         }
     }
     let row = l.a.cut_top(48.);
@@ -693,6 +723,11 @@ fn glass_panel(l: &mut List, st: &State) {
                 x.chroma = v.chroma;
                 x.follow_light = v.follow_light;
                 x.frost = v.frost;
+                x.quality = v.quality;
+                x.strip_color.clear();
+                x.strip_end.clear();
+                x.strip_strength = v.strip_strength;
+                x.reverse_strip = false;
             })),
         );
     }
@@ -701,41 +736,52 @@ fn glass_panel(l: &mut List, st: &State) {
 fn panel_style(l: &mut List, cfg: &Config) {
     let b = &cfg.bar;
     let wide = l.a.w;
-    let r = l.a.cut_top(101.).inset(0., 3.);
+    let r = l.a.cut_top(98.).inset(0., 3.);
     if !l.dry {
-        for (frame, joined) in r.columns(2, 8.).into_iter().zip([true, false]) {
+        let options = [(tr("Unified"), Some(Frame::Classic)), (tr("Dock"), Some(Frame::Dock)), (tr("Tiles"), Some(Frame::Tiles)), (tr("Capsules"), None)];
+        for (frame, (name, model)) in r.columns(4, 6.).into_iter().zip(options) {
             let ui = &mut l.ui;
             let c = ui.c;
-            let on = b.unified == joined;
-            let name = if joined { tr("Unified") } else { tr("Capsules") };
-            ui.p.fill(frame, 15., if on { c.accent.alpha(if c.dark { 0.18 } else { 0.125 }) } else { c.card });
+            let on = model == b.unified.then_some(b.frame);
+            ui.p.fill(frame, 15., if on { c.accent.alpha(if c.dark { 0.184 } else { 0.135 }) } else { c.card });
             if on {
-                ui.p.stroke(frame, 15., 1.4, c.accent.alpha(0.78));
+                ui.p.stroke(frame, 15., 1.4, c.accent.alpha(0.82));
             }
-            let demo = rect(frame.x, frame.y + 7., frame.w, 44.).center((frame.w - 26.).min(193.), 34.);
-            if joined {
-                ui.p.fill(demo, 16., c.text.alpha(0.13));
+            let demo = rect(frame.x, frame.y + 8., frame.w, 44.).center((frame.w - 14.).min(132.), 31.);
+            if let Some(kind) = model {
+                ui.p.fill(demo, kind.radius(demo.h), c.text.alpha(0.13));
+                ui.p.stroke(demo, kind.radius(demo.h), 0.7, c.text.alpha(0.14));
             }
-            let mut line = demo.inset(4., 4.);
-            let gap = if joined { 3. } else { 6. };
-            let left = line.cut_left((line.w - gap * 2.) * 0.21);
+            let mut line = demo.inset(3., 3.);
+            let gap = if model.is_some() { 2. } else { 4. };
+            let left = line.cut_left((line.w - gap * 2.) * 0.25);
             line.cut_left(gap);
             let mid = line.cut_left((line.w - gap) * 0.43);
             line.cut_left(gap);
-            for area in [left, mid, line] {
-                ui.p.fill(area, 11.5, c.text.alpha(if joined { 0.088 } else { 0.18 }));
+            let tiles = model == Some(Frame::Tiles);
+            if model != Some(Frame::Dock) {
+                for area in [left, mid, line] {
+                    ui.p.fill(area, if tiles { 5. } else { 12. }, c.text.alpha(if model.is_none() { 0.18 } else { 0.115 }));
+                }
             }
-            ui.p.ring(left.cx(), left.cy(), 5.3, 1.8, 0.72, c.accent, c.track);
-            let mut time = mid.center(22., 3.5);
-            ui.p.fill(time.cut_left(10.), 1.7, c.dim);
-            time.cut_left(3.);
-            ui.p.fill(time, 1.7, c.faint);
-            let n = if line.w > 57. { 4 } else { 3 };
-            for icon in line.center((line.w - 10.).min(56.), 10.).columns(n, 3.8) {
-                ui.p.fill(icon, 3., c.text.alpha(0.68));
+            ui.p.ring(left.cx(), left.cy(), 4.3, 1.6, 0.70, c.accent, c.track);
+            ui.p.fill(mid.center((mid.w - 7.).min(19.), 3.8), 2., c.dim);
+            let n = if line.w > 44. { 3 } else { 2 };
+            for icon in line.center((line.w - 6.).min(33.), 8.).columns(n, 2.7) {
+                ui.p.fill(icon.center(8., 8.), 2.5, c.text.alpha(0.73));
             }
-            ui.center(name, rect(frame.x + 4., frame.bottom() - 37., frame.w - 8., 26.), if wide > 400. { 13.5 } else { 12. }, 600, if on { c.text } else { c.dim });
-            let s = ui.spot(frame, name, 15., Act::Set(Rc::new(move |c| c.bar.unified = joined)));
+            ui.center(name, rect(frame.x + 2., frame.bottom() - 37., frame.w - 4., 26.), if wide > 450. { 13. } else { 11.5 }, 600, if on { c.text } else { c.dim });
+            let s = ui.spot(
+                frame,
+                name,
+                15.,
+                Act::Set(Rc::new(move |c| {
+                    c.bar.unified = model.is_some();
+                    if let Some(mode) = model {
+                        c.bar.frame = mode;
+                    }
+                })),
+            );
             s.role = Role::Radio(on);
             s.detail = tr("Show the bar").into();
         }
@@ -809,11 +855,12 @@ fn strip_colors(l: &mut List) {
     use smooth_core::color::Color;
     let st = l.ui.st;
     let cur = &st.cfg.look.strip_color;
+    let editing = st.edit_strip;
     let choices = [("", tr("Accent")), ("#689eff", tr("Blue")), ("#ac80ff", tr("Violet")), ("#fa72ad", tr("Pink")), ("#ffa04f", tr("Amber")), ("#47d6be", tr("Mint")), ("plain", tr("No gradient"))];
     let Some(q) = l.row(tr("Gradient under windows"), tr("Only in the free space by the panel"), 220.) else { return };
     let c = l.ui.c;
     let sample = rect(q.right() - 215., q.cy() + 10., 209., 8.);
-    l.ui.p.fill_gradient(sample, 4., &crate::layout::Lane::stops(&st.pal, cur), true);
+    l.ui.p.fill_gradient(sample, 4., &crate::layout::Lane::gradient(&st.pal, &st.cfg.look), true);
     for (i, (hex, name)) in choices.into_iter().enumerate() {
         let r = rect(sample.x - 2. + i as f32 * 31., q.cy() - 21., 27., 27.);
         let (x, y) = (r.cx(), r.cy());
@@ -828,6 +875,55 @@ fn strip_colors(l: &mut List) {
         if on {
             l.ui.p.ring(x, y, 12., 1.7, 1., c.text, c.text);
         }
-        l.ui.spot(r, name, 13., Act::Set(Rc::new(move |c| c.look.strip_color = hex.to_owned()))).role = Role::Radio(on);
+        l.ui.spot(
+            r,
+            name,
+            13.,
+            Act::Set(Rc::new(move |c| {
+                c.look.strip_color = hex.to_owned();
+                if !editing || hex == "plain" {
+                    c.look.strip_end.clear();
+                }
+            })),
+        )
+        .role = Role::Radio(on);
+    }
+}
+
+fn finishes(l: &mut List) {
+    use smooth_core::color::rgb;
+    let r = l.a.cut_top(92.).inset(0., 3.);
+    if l.dry {
+        return;
+    }
+    let ui = &mut l.ui;
+    let c = ui.c;
+    for (q, (label, value, a, b)) in r.columns(4, 6.).into_iter().zip([
+        (tr("Crystal"), Recipe::Crystal, 0x528ae5, 0x58cbc5),
+        (tr("Pearl"), Recipe::Pearl, 0xb08ed9, 0x83a8e8),
+        (tr("Smoke"), Recipe::Smoke, 0x334052, 0x808196),
+        (tr("Prism"), Recipe::Prism, 0x4a53d2, 0xf276ba),
+    ]) {
+        let on = value.matches(&ui.st.cfg.look);
+        ui.p.fill(q, 14., if on { c.accent.alpha(0.18) } else { c.card });
+        if on {
+            ui.p.stroke(q, 14., 1.35, c.accent);
+        }
+        let sample = rect(q.x + 6., q.y + 6., q.w - 12., 43.);
+        let mid = rgb(a).mix(rgb(b), 0.50);
+        ui.p.fill_gradient(sample, 10., &[(0., rgb(a)), (0.5, mid), (1., rgb(b))], true);
+        let bead = sample.center((sample.w - 14.).min(78.), 27.);
+        let tone = match value {
+            Recipe::Crystal => 0x85e2ef,
+            Recipe::Pearl => 0xe3e1fa,
+            Recipe::Smoke => 0x252535,
+            Recipe::Prism => 0x9b69f1,
+        };
+        let paint = rgb(tone);
+        ui.p.fill_gradient(bead, 13.5, &[(0., paint.mix(rgb(0xffffff), 0.55)), (0.20, paint), (0.73, paint.mix(rgb(a), 0.51)), (1., paint.mix(rgb(b), 0.42))], false);
+        ui.p.stroke(bead, 13.5, 0.9, rgb(0xffffff).alpha(0.58));
+        ui.p.segment((bead.x + 14., bead.y + 1.), (bead.cx(), bead.y + 1.), 1.2, rgb(0xffffff).alpha(0.68));
+        ui.center(label, rect(q.x, q.bottom() - 32., q.w, 26.), if q.w > 110. { 13. } else { 11. }, 600, if on { c.text } else { c.dim });
+        ui.spot(q, label, 14., Act::Set(Rc::new(move |c| value.apply(&mut c.look)))).role = Role::Radio(on);
     }
 }

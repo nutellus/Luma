@@ -289,29 +289,60 @@ impl Caret {
 /// How far the pointer reaches: icons near it grow. One per bar.
 pub struct Lens {
     pub props: CompositionPropertySet,
+    spring: SpringScalarNaturalMotionAnimation,
+    tracking: Cell<bool>,
+    last: Cell<f32>,
+    amount: Cell<f32>,
 }
 impl Lens {
     pub fn new(gfx: &Gfx) -> Result<Lens> {
         let props = gfx.compositor.CreatePropertySet()?;
         props.InsertScalar(h!("x"), 0.0)?;
         props.InsertScalar(h!("k"), 0.0)?;
-        Ok(Lens { props })
+        props.InsertScalar(h!("zoom"), 0.32)?;
+        let spring = gfx.compositor.CreateSpringScalarAnimation()?;
+        spring.SetDampingRatio(0.94)?;
+        spring.SetPeriod(span(Spring::new(67., 0.94).period()))?;
+        Ok(Lens { props, spring, tracking: Cell::new(false), last: Cell::new(0.), amount: Cell::new(0.32) })
     }
-    /// Let a visual centred at `x` (in the lens' coordinates) grow up to `max` times.
-    pub fn attach(&self, v: &Visual, reach: f32, max: f32) -> Result<()> {
+    pub fn configure(&self, zoom: f32) -> Result<()> {
+        if self.amount.get() != zoom {
+            self.props.InsertScalar(h!("zoom"), zoom)?;
+            self.amount.set(zoom);
+        }
+        Ok(())
+    }
+    /// Magnify about a point just inside the neighbour closer to the pointer.
+    /// The hit targets stay stationary, while the icons make room for each other.
+    pub fn attach(&self, v: &Visual, reach: f32, ground: f32) -> Result<()> {
         let c = v.Compositor()?;
-        let near = "Max(0, 1 - Abs(this.Target.Offset.X + this.Target.Size.X / 2 - l.x) / r)";
-        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(1 + l.k * m * {near} * {near} * (3 - 2 * {near}), 1 + l.k * m * {near} * {near} * (3 - 2 * {near}), 1)")))?;
+        let dx = "(this.Target.Offset.X + this.Target.Size.X / 2 - l.x)";
+        let near = format!("Max(0, 1 - Abs({dx}) / r)");
+        let scale = format!("1 + l.k * l.zoom * {near} * {near} * (3 - 2 * {near})");
+        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({scale}, {scale}, 1)")))?;
         e.SetReferenceParameter(h!("l"), &self.props)?;
         e.SetScalarParameter(h!("r"), reach)?;
-        e.SetScalarParameter(h!("m"), max - 1.0)?;
+        let origin = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(this.Target.Size.X / 2 - Min(r * 0.25, Max(-r * 0.25, {dx} * 0.46)), g, 0)")))?;
+        origin.SetReferenceParameter(h!("l"), &self.props)?;
+        origin.SetScalarParameter(h!("r"), reach)?;
+        origin.SetScalarParameter(h!("g"), ground)?;
+        v.StartAnimation(h!("CenterPoint"), &origin)?;
         v.StartAnimation(h!("Scale"), &e)
     }
     pub fn follow(&self, x: f32) -> Result<()> {
-        self.props.InsertScalar(h!("x"), x)
+        if !self.tracking.get() {
+            self.props.StopAnimation(h!("x"))?;
+            self.props.InsertScalar(h!("x"), x)?;
+        } else if self.last.get() != x {
+            self.spring.SetFinalValue(&crate::glass::single(x)?)?;
+            self.props.StartAnimation(h!("x"), &self.spring)?;
+        }
+        self.last.set(x);
+        Ok(())
     }
     /// 1 while the pointer is over the bar, 0 otherwise.
     pub fn strength(&self, k: f32, time: Duration) -> Result<()> {
+        self.tracking.set(k > 0.);
         let c = self.props.Compositor()?;
         let a = c.CreateScalarKeyFrameAnimation()?;
         a.InsertKeyFrame(1.0, k)?;

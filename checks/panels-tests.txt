@@ -1,5 +1,5 @@
 
-running 44 tests
+running 47 tests
 test app::activity_tests::idle_mode_preserves_user_deadlines_and_recovery ... ok
 test app::demand_tests::hidden_ai_is_not_polled ... ok
 test input::closing_windows_preserves_selection_even_when_filtered ... ok
@@ -9,6 +9,7 @@ test layout::lane::free_edge_is_opaque_and_legible_in_both_themes ... ok
 test layout::lane::tests::browser_restores_its_bottom_controls ... ok
 test layout::lane::tests::occupied_edge_dodges_even_if_shell_reports_free_space ... ok
 test layout::lane::tests::outer_and_inner_corners_share_a_center ... ok
+test layout::lane::two_tone_strip_swaps_stops_without_changing_geometry ... ok
 test layout::opening_tracks_the_button_at_both_screen_edges ... ok
 test layout::tests::a_full_bar_gives_up_widgets_before_apps ... ok
 test layout::tests::frame_follows_the_visible_span_and_only_insets_unified_rows ... ok
@@ -19,12 +20,14 @@ test layout::tests::start_and_search_share_an_anchor ... ok
 test layout::tests::tray_only_takes_space_for_visible_pins ... ok
 test overlay::tests::floating_panels_leave_their_islands_in_place ... ok
 test overlay::tests::the_bar_leaves_only_when_nobody_needs_it ... ok
+test pick::style_files_are_bounded_and_roundtrip_on_local_drive ... ok
 test search::tests::an_app_can_be_found_and_removed ... ok
 test search::tests::everything_has_a_translation ... ok
 test search::tests::pinning_from_the_results_can_be_taken_back ... ok
 test search::tests::refresh_drops_uninstalled_apps_and_keeps_files ... ok
 test search::tests::the_obvious_answer_comes_first ... ok
 test search::tests::the_web_is_always_an_option ... ok
+test state::pin_drag_is_a_transaction ... ok
 test state::tests::a_holiday_lasts_all_day ... ok
 test state::tests::a_second_screen_shows_what_is_on_it ... ok
 test uia::tests::numbers_lead_back_to_places ... ok
@@ -45,5 +48,5 @@ test views::widgets::tests::preview_reserves_one_row_per_app_and_respects_screen
 test views::widgets::tests::preview_targets_the_owner_even_when_paused ... ok
 test views::widgets::tests::shared_executable_does_not_target_another_profile ... ok
 
-test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
 

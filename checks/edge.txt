@@ -1,6 +1,6 @@
-Scale 1, samples 316, alpha mean error 0.866/255, max 6.19/255
-Scale 1.25, samples 408, alpha mean error 0.752/255, max 4.25/255
-Scale 1.5, samples 472, alpha mean error 0.712/255, max 5.00/255
-Scale 1.75, samples 560, alpha mean error 0.648/255, max 4.31/255
-Scale 2, samples 648, alpha mean error 0.641/255, max 4.44/255
+Scale 1, samples 316, alpha mean error 1.352/255, max 9.56/255
+Scale 1.25, samples 408, alpha mean error 1.289/255, max 7.19/255
+Scale 1.5, samples 472, alpha mean error 1.247/255, max 8.75/255
+Scale 1.75, samples 560, alpha mean error 1.138/255, max 7.81/255
+Scale 2, samples 648, alpha mean error 1.133/255, max 7.62/255
 test optics::tests::curved_edge_matches_a_supersampled_reference ... ok

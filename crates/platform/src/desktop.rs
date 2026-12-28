@@ -60,19 +60,56 @@ fn label(lang: u32) -> (String, String) {
     let name = if full.is_empty() { code.clone() } else { full };
     (code, name)
 }
+
+/// Only application identifiers already known to the dock and opaque HKLs.
+/// The front is the active app. A new activation may restore at most once.
+#[derive(Default)]
+struct LayoutMemory {
+    recent: std::collections::VecDeque<(String, usize)>,
+    active: bool,
+    pending: Option<(usize, std::time::Instant)>,
+}
+impl LayoutMemory {
+    fn observe(&mut self, app: &str, layout: usize, now: std::time::Instant) -> Option<usize> {
+        if let Some((_, last)) = self.recent.front_mut().filter(|(id, _)| self.active && id == app) {
+            if self.pending.is_some_and(|(old, since)| old == layout && now.duration_since(since).as_millis() < 650) {
+                return None;
+            }
+            self.pending = None;
+            *last = layout;
+            return None;
+        }
+        let entry = self.recent.iter().position(|(id, _)| id == app).and_then(|i| self.recent.remove(i)).unwrap_or_else(|| (app.to_owned(), layout));
+        let wanted = (entry.1 != layout).then_some(entry.1);
+        self.recent.push_front(entry);
+        self.recent.truncate(64);
+        self.active = true;
+        self.pending = wanted.map(|_| (layout, now));
+        wanted
+    }
+}
 #[derive(Default)]
 pub struct InputLayout {
     last: usize,
+    memory: LayoutMemory,
     pub code: String,
     pub name: String,
 }
 impl InputLayout {
-    /// A temporary null foreground during activation shouldn't flash a dash.
-    pub fn refresh(&mut self) -> bool {
-        let Some((_, hkl)) = input_window() else {
-            return false;
-        };
+    pub fn forget(&mut self) {
+        self.memory = LayoutMemory::default();
+    }
+    /// Always display the observed HKL, even if a program declines a restore.
+    pub fn refresh(&mut self, app: Option<(isize, &str)>) -> bool {
+        let Some((focus, hkl)) = input_window() else { return false };
         let key = hkl.0 as usize;
+        if let Some((hwnd, id)) = app.filter(|(h, id)| !id.is_empty() && *h == crate::wins::foreground()) {
+            if let Some(want) = self.memory.observe(id, key, std::time::Instant::now()) {
+                request(focus, hkl, |list| list.iter().find(|k| k.0 as usize == want && crate::wins::foreground() == hwnd).copied());
+            }
+        } else {
+            self.memory.active = false;
+        }
         if key == self.last {
             return false;
         }
@@ -89,6 +126,9 @@ fn next<T: Copy + PartialEq>(current: T, list: &[T]) -> Option<T> {
 /// A program may decline this message. Only display the layout Windows reports.
 pub fn cycle() -> bool {
     let Some((focus, hkl)) = input_window() else { return false };
+    request(focus, hkl, |list| next(hkl, list))
+}
+fn request(focus: HWND, hkl: HKL, select: impl FnOnce(&[HKL]) -> Option<HKL>) -> bool {
     unsafe {
         let count = GetKeyboardLayoutList(None);
         if !(2..=1024).contains(&count) {
@@ -99,7 +139,7 @@ pub fn cycle() -> bool {
         if n < 2 || n > count {
             return false;
         }
-        let Some(target) = next(hkl, &layouts[..n as usize]) else { return false };
+        let Some(target) = select(&layouts[..n as usize]) else { return false };
         if input_window() != Some((focus, hkl)) {
             return false;
         }
@@ -124,4 +164,25 @@ mod tests {
             assert_eq!(next(1, v), None);
         }
     }
+}
+
+#[test]
+fn remember_is_bounded_and_restores_once() {
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
+    let mut m = LayoutMemory::default();
+    assert_eq!(m.observe("writer", 1, now), None);
+    assert_eq!(m.observe("writer", 2, now), None);
+    assert_eq!(m.observe("editor", 1, now), None);
+    assert_eq!(m.observe("writer", 1, now), Some(2));
+    assert_eq!(m.observe("writer", 1, now), None);
+    assert_eq!(m.observe("writer", 2, now), None);
+    assert_eq!(m.observe("editor", 2, now), Some(1));
+    // Refusal must not start a fight over the foreground language.
+    assert_eq!(m.observe("editor", 2, now + Duration::from_secs(1)), None);
+    for i in 0..100 {
+        m.observe(&i.to_string(), 1, now);
+    }
+    assert_eq!(m.recent.len(), 64);
+    assert_eq!(m.observe("editor", 1, now), None);
 }

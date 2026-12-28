@@ -123,6 +123,20 @@ impl App {
                 }
             }
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
+            Act::EditStrip => {
+                self.st.edit_strip ^= true;
+                self.dirty |= topic::VIEW;
+            }
+            Act::StyleFile(export) => {
+                self.close(false);
+                let text = if export {
+                    let Some(text) = smooth_core::config::Appearance::export(&self.st.cfg) else { return };
+                    Some(text)
+                } else {
+                    None
+                };
+                crate::pick::style(&self.link, text);
+            }
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
@@ -154,6 +168,12 @@ impl App {
                     self.say(tr("Keyboard layout"), tr("Use Win + Space to change the input language"));
                 }
                 self.after(Tick::Layout, 45);
+            }
+            Act::OpenBin => {
+                self.close(false);
+                if !util::run("explorer.exe", "shell:RecycleBinFolder", false) {
+                    self.say(tr("Windows did not allow it"), tr("Recycle Bin"));
+                }
             }
             Act::ToggleDesktop => {
                 if !self.desktop_busy {
@@ -652,7 +672,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::StripStart | Field::StripEnd => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -662,6 +682,16 @@ impl App {
         match f {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
+            Field::StripStart | Field::StripEnd => {
+                let start = f == Field::StripStart;
+                if t.is_empty() || (t.len() <= 7 && smooth_core::color::Color::parse(&t).is_some()) {
+                    self.set(|c| if start { c.look.strip_color = t } else { c.look.strip_end = t });
+                } else {
+                    self.say(tr("Gradient under windows"), tr("Use six digits, for example #879CFF"));
+                    let l = &self.st.cfg.look;
+                    self.st.drafts.insert(f, TextBox::new(if start { &l.strip_color } else { &l.strip_end }));
+                }
+            }
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

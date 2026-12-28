@@ -23,7 +23,6 @@ impl Tick {
                     | Self::Material
                     | Self::Backdrop
                     | Self::Files
-                    | Self::Hop
             )
     }
 }
@@ -167,22 +166,9 @@ mod activity_tests {
         for t in [Tick::Second, Tick::Minute, Tick::Look, Tick::Save, Tick::Cover, Tick::Display] {
             assert!(t.allowed(true));
         }
-        for t in [
-            Tick::Layout,
-            Tick::Material,
-            Tick::Backdrop,
-            Tick::Restyle,
-            Tick::Agents,
-            Tick::Stats,
-            Tick::Rescan,
-            Tick::Files,
-            Tick::Hop,
-            Tick::Weather,
-            Tick::Github,
-            Tick::Calendars,
-            Tick::Limits,
-            Tick::Apps,
-        ] {
+        for t in
+            [Tick::Layout, Tick::Material, Tick::Backdrop, Tick::Restyle, Tick::Agents, Tick::Stats, Tick::Rescan, Tick::Files, Tick::Weather, Tick::Github, Tick::Calendars, Tick::Limits, Tick::Apps]
+        {
             assert!(t.allowed(false));
             assert!(!t.allowed(true));
         }

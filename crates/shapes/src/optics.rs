@@ -6,6 +6,8 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Optics {
+    pub corners: bool,
+    pub economy: bool,
     pub liquid: bool,
     pub depth: f32,
     pub highlights: f32,
@@ -84,11 +86,11 @@ impl Rail {
 }
 impl Optics {
     pub fn rail(&self, scale: f32) -> Option<Rail> {
-        if !self.liquid || self.depth <= 0. || !scale.is_finite() || scale <= 0. {
+        if self.economy || !self.liquid || self.depth <= 0. || !scale.is_finite() || scale <= 0. {
             return None;
         }
-        let travel = scale * self.depth * 43.;
-        Some(Rail { band: scale * (9.5 + 6. * self.depth), pad: travel.ceil() + scale, travel, gain: 0.90 * (self.depth * 3.2).min(1.) })
+        let travel = scale * self.depth * 48.;
+        Some(Rail { band: scale * (8.5 + 6. * self.depth), pad: travel.ceil() + scale, travel, gain: 0.90 * (self.depth * 3.2).min(1.) })
     }
     /// Three transitions in the body of the glass, a sky reflection at the
     /// upper lip and a softer return along the lower edge. This replaces the old
@@ -117,7 +119,7 @@ impl Optics {
         }
         let (w, h) = (w as f32, h as f32);
         let radius = r.min(w.min(h) * 0.5);
-        let width = (5. + 8. * self.depth).min(radius / scale).max(0.001);
+        let width = (6. + 8. * self.depth).min(radius / scale).max(0.001);
         let fall = |d: f32| {
             let a = (1. - d.abs()).max(0.);
             a * a * (3. - 2. * a)
@@ -127,25 +129,35 @@ impl Optics {
             if d < 0. || d > width {
                 return [0.; 4];
             }
-            let fresnel = (1. - d / width).powi(3);
-            // Light from the upper left and a diffuse reflection on the
-            // opposite face. No second stroke along the common silhouette.
-            let dot = -0.59 * nx - 0.8074 * ny;
-            let sun = dot.max(0.).powi(4) + 0.76 * (-dot).max(0.).powi(6);
-            let oblique = 2. * (nx * ny).abs();
-            let lip = fall((d - 0.69) / 0.94);
-            let fold = fall((d - (1.9 + 1.5 * self.depth)) / 1.62);
-            let reflect = fall((d - (2.75 + 2.1 * self.depth)) / 2.1);
-            let intensity = 0.16 + 0.84 * sun;
-            let white = self.highlights * (intensity * (lip * 1.04 + fresnel * 0.16) + oblique * reflect * (0.07 + 0.26 * sun)) + lip * (0.048 + 0.065 * sun) * if dark { 1. } else { 1.62 };
-            let shade = self.depth * (0.38 * fresnel + 0.91 * fold) * (1. - 0.64 * sun) * if dark { 0.20 } else { 0.26 };
-            // Narrow spectral separation across the shoulder, most visible on a turn.
-            // Reuse the same falloffs and antialiased edge as the neutral reflection.
-            let prism = if self.chroma { self.highlights * self.depth * (reflect * (0.026 + 0.17 * oblique) + fold * oblique * 0.066) } else { 0. };
-            let cool = (0.5 + 0.38 * nx - 0.31 * ny + (reflect - fold) * 0.37).clamp(0., 1.);
+            // A rounded shoulder under two broad light sources. The tangent at
+            // the silhouette is vertical and rolls smoothly into the flat face.
+            let t = (1. - d / width).clamp(0., 1.);
+            let slope = t * t * (3. - 2. * t);
+            let nz = (1. - slope * slope).max(0.).sqrt();
+            let fresnel = (1. - nz).powi(3);
+            let sun = -0.52 * nx - 0.854 * ny;
+            let key = (sun * slope * 0.962 + nz * 0.273).clamp(0., 1.).powi(12);
+            let fill = (-sun * slope * 0.92 + nz * 0.392).clamp(0., 1.).powi(15);
+            let turn = 2. * (nx * ny).abs();
+            let line = fall((d - 0.59) / 0.88);
+            let fold = fall((d - 1.6 - 1.7 * self.depth) / 1.85);
+            let focus = fall((d - 2.9 - 3.5 * self.depth) / (1.65 + 0.9 * self.depth));
+            let sunlit = 0.15 + 0.85 * sun.abs().powi(4);
+            let body = self.depth * if dark { 0.25 } else { 0.31 };
+            let shade = body * (fold * (1. - 0.68 * key) + 0.30 * t * t + 0.20 * fresnel) * (1. - line * 0.65);
+            let light = self.highlights;
+            let white = line * (0.082 + 0.065 * sunlit + light * (0.22 + 0.62 * sunlit)) + light * (0.12 * fresnel + key * 0.36 + fill * 0.24 + focus * turn * (0.11 + 0.11 * sunlit));
+            // An offset return on the inside, never another continuous rim.
+            let prism = if self.chroma { light * self.depth * (focus * (0.045 + 0.31 * turn) + fold * turn * 0.13) } else { 0. };
+            let cool = (0.5 + 0.39 * nx - 0.33 * ny + 0.55 * (focus - fold)).clamp(0., 1.);
             let sum = white + shade + prism;
             let norm = 1. / sum.max(1.);
-            [(white + prism * (0.28 + 0.72 * cool) + shade * 0.23) * norm, (white + prism * 0.71 + shade * 0.11) * norm, (white + prism * (1. - 0.6 * cool) + shade * 0.05) * norm, sum.min(1.)]
+            [
+                (white + prism * (0.20 + 0.80 * cool) + shade * 0.19) * norm,
+                (white + prism * (0.65 + 0.18 * cool) + shade * 0.08) * norm,
+                (white + prism * (1. - 0.73 * cool) + shade * 0.045) * norm,
+                sum.min(1.),
+            ]
         };
         for (i, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (x, y) = ((i % w as usize) as f32 + 0.5 - w * 0.5, (i / w as usize) as f32 + 0.5 - h * 0.5);
@@ -153,7 +165,7 @@ impl Optics {
             if d < -0.71 || d > width * scale + 0.71 {
                 continue;
             }
-            let col = if d < (2.1 * scale + 0.71) {
+            let col = if d < (3.2 * scale + 0.71) {
                 let mut sum = [0.; 4];
                 for sy in [-0.375, -0.125, 0.125, 0.375] {
                     for sx in [-0.375, -0.125, 0.125, 0.375] {
@@ -182,11 +194,11 @@ impl Optics {
         let spot = |x: f32| (1. - x * x).max(0.).powi(3);
         for j in 0..h {
             let y = (j as f32 + 0.5) / h as f32;
-            let near = 0.74 * spot((y - 0.017) * 18.) + 0.20 * spot(y * 3.);
-            let far = 0.38 * spot((y - 0.979) * 13.) + 0.11 * spot((y - 1.) * 3.);
+            let near = 0.96 * spot((y - 0.020) * 24.) + 0.24 * spot(y * 4.8);
+            let far = 0.55 * spot((y - 0.973) * 18.) + 0.15 * spot((y - 1.) * 4.);
             for i in 0..w {
                 let x = (2. * i as f32 + 1.) / w as f32 - 1.;
-                let a = near * spot(1.16 * x) + far * spot((x - 0.16) * 1.48) + 0.058 * spot(x);
+                let a = near * spot(1.21 * x) + far * spot((x - 0.14) * 1.48) + 0.062 * spot(x) + 0.17 * spot((x + 0.17 - 0.31 * y) * 2.65) * spot((y - 0.085) * 8.);
                 out.extend_from_slice(&pixel(1., 0.982, 0.967, a * self.highlights));
             }
         }
@@ -219,7 +231,8 @@ impl Optics {
     /// Bend rays at an elliptical bevel, using the ratio between air and glass.
     /// The slope tends to zero at the flat interior. No displacement under text.
     fn travel(&self, d: f32, band: f32, scale: f32) -> f32 {
-        let sin_i = (1. - d / band).clamp(0., 1.) * 0.995;
+        let t = (1. - d / band).clamp(0., 1.);
+        let sin_i = t * (1.29 - 0.295 * t);
         let sin_r = sin_i / 1.49;
         let cos_i = (1. - sin_i * sin_i).sqrt();
         let cos_r = (1. - sin_r * sin_r).sqrt();
@@ -249,6 +262,7 @@ impl Optics {
         let mut pixels = vec![0; (w * h * 4) as usize];
         let r = radius.min(area.h.min(area.w) * 0.5);
         let band = rail.band.min(r);
+        let corner = self.corner(scale, r);
         if band < 1. {
             return None;
         }
@@ -275,18 +289,30 @@ impl Optics {
                     let v = y.min(area.h - y);
                     let ax = rail.alpha(u);
                     let ay = rail.alpha(v);
-                    let a = ax + ay * (1. - ax);
+                    let base = ax + ay * (1. - ax);
+                    let bx = rail.travel * (1. - u / rail.band).max(0.) * (x - area.w / 2.).signum();
+                    let by = rail.travel * (1. - v / rail.band).max(0.) * (y - area.h / 2.).signum();
+                    let cap = corner.map_or(0., |m| m.opacity(u, v));
+                    let a = cap + base * (1. - cap);
                     if a < 0.001 {
                         continue;
                     }
-                    let bx = rail.travel * (1. - u / rail.band).max(0.) * (x - area.w / 2.).signum();
-                    let by = rail.travel * (1. - v / rail.band).max(0.) * (y - area.h / 2.).signum();
-                    let at = |c| (sample(area.x + x + bx, area.y + y, c) * ax + sample(area.x + x, area.y + y + by, c) * ay * (1. - ax)) / a;
+                    let at = |c| {
+                        let edge = sample(area.x + x + bx, area.y + y, c) * ax + sample(area.x + x, area.y + y + by, c) * ay * (1. - ax);
+                        let arc = if let Some(m) = corner.filter(|_| cap > 0.) {
+                            let sx = (x - area.w / 2.).signum() * (r - u) * m.gain;
+                            let sy = (y - area.h / 2.).signum() * (r - v) * m.gain;
+                            sample(area.x + x + sx, area.y + y + sy, c)
+                        } else {
+                            0.
+                        };
+                        (edge * (1. - cap) + arc * cap) / a
+                    };
                     pixels[k..k + 4].copy_from_slice(&pixel(at(0), at(1), at(2), a));
                 } else {
                     let bend = self.travel(d, band, scale);
                     let channel = |c: usize| {
-                        let offset = bend * if self.chroma { [1.043, 1., 0.957][c] } else { 1. };
+                        let offset = bend + if self.chroma { (1. - c as f32) * (bend * 0.058).min(1.55 * scale) } else { 0. };
                         sample(area.x + x + nx * offset, area.y + y + ny * offset, c)
                     };
                     let a = rail.alpha(d) * 1.03 * (0.5 + d / dx.max(dy)).clamp(0., 1.);
@@ -303,7 +329,7 @@ mod tests {
     use super::*;
     use crate::rect;
     fn liquid() -> Optics {
-        Optics { liquid: true, depth: 0.8, highlights: 0.8, chroma: true, follow: true, frost: 6, saturation: 1.45 }
+        Optics { corners: true, economy: false, liquid: true, depth: 0.8, highlights: 0.8, chroma: true, follow: true, frost: 6, saturation: 1.45 }
     }
     #[test]
     fn primary_text_keeps_contrast_in_the_body() {
@@ -441,5 +467,90 @@ mod tests {
         o.saturate(&mut c);
         assert_eq!(&c[..4], &[84, 84, 84, 255]);
         assert!(c[4..].iter().all(|v| *v <= 90));
+    }
+}
+
+/// Independent of the dock length. The affine transform is centred on
+/// the centre of curvature. A radial mask fades into each straight rail.
+#[derive(Clone, Copy, Debug)]
+pub struct Corner {
+    pub radius: f32,
+    pub extent: u32,
+    pub gain: f32,
+    rail: Rail,
+}
+impl Optics {
+    pub fn corner(&self, scale: f32, radius: f32) -> Option<Corner> {
+        if !self.corners || !radius.is_finite() || !(4.0..=192.).contains(&radius) {
+            return None;
+        }
+        let mut rail = self.rail(scale)?;
+        rail.band = rail.band.min(radius * 0.82);
+        let gain = (rail.travel / radius).min(1.45);
+        Some(Corner { radius, extent: (radius * (1. + gain)).ceil() as u32 + 1, gain, rail })
+    }
+}
+impl Corner {
+    pub fn opacity(self, x: f32, y: f32) -> f32 {
+        let (u, v) = (self.radius - x, self.radius - y);
+        if u <= 0. || v <= 0. {
+            return 0.;
+        }
+        let q = u.hypot(v);
+        let z = (u.min(v) * 4.5 / q).min(1.);
+        z * z * (3. - 2. * z) * self.rail.alpha(self.radius - q)
+    }
+    pub fn matrix(self, right: bool, bottom: bool) -> [f32; 6] {
+        let k = 1. / (1. + self.gain);
+        let offset = |far| if far { 0. } else { self.extent as f32 * (1. - k) };
+        [k, 0., 0., k, offset(right), offset(bottom)]
+    }
+    pub fn mask(self, right: bool, bottom: bool) -> Vec<u8> {
+        let n = self.extent;
+        let mut a = vec![0; (4 * n * n) as usize];
+        let axis = |v: u32, far| self.radius - (if far { v } else { n - 1 - v }) as f32 - 0.5;
+        for (i, p) in a.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let alpha = self.opacity(axis(i as u32 % n, right), axis(i as u32 / n, bottom));
+            *p = pixel(1., 1., 1., alpha);
+        }
+        a
+    }
+}
+#[cfg(test)]
+mod corner_tests {
+    use super::*;
+    fn material() -> Optics {
+        Optics { liquid: true, corners: true, economy: false, depth: 0.72, highlights: 0.66, chroma: true, follow: true, frost: 6, saturation: 1.27 }
+    }
+    #[test]
+    fn corner_matches_inverted_gpu_mapping_at_all_dpi() {
+        for dpi in [0.75, 1., 1.25, 1.5, 1.75, 2., 3.] {
+            let c = material().corner(dpi, 26. * dpi).unwrap();
+            let n = c.extent as f32;
+            for x in [false, true] {
+                for y in [false, true] {
+                    let m = c.matrix(x, y);
+                    for (far, b) in [(x, m[4]), (y, m[5])] {
+                        let p = if far { c.radius * 0.707 } else { n - c.radius * 0.707 };
+                        let src = (p - b) / m[0];
+                        assert!((0.0..n).contains(&src));
+                        assert!(((p - src).abs() - 0.707 * c.radius * c.gain).abs() < 0.001);
+                    }
+                }
+            }
+            assert_eq!(c.opacity(c.radius, 0.), 0.);
+            assert!(c.opacity(0.30 * c.radius, 0.30 * c.radius) > 0.8);
+            let a = c.mask(false, true);
+            let b = c.mask(true, false);
+            assert!(a.as_chunks::<4>().0.iter().eq(b.as_chunks::<4>().0.iter().rev()));
+        }
+    }
+    #[test]
+    fn cheaper_modes_skip_gpu_passes() {
+        let mut o = material();
+        o.corners = false;
+        assert!(o.corner(1., 20.).is_none() && o.rail(1.).is_some());
+        o.economy = true;
+        assert!(o.rail(1.).is_none());
     }
 }

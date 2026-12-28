@@ -1,2 +1,2 @@
-   Compiling luma v1.0.0 (./runtime)
-    Finished `release` profile [optimized] target(s) in 45.74s
+   Compiling luma v1.1.0 (./runtime)
+    Finished `release` profile [optimized] target(s) in 54.00s

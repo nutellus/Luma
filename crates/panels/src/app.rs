@@ -56,8 +56,6 @@ pub enum Tick {
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
-    /// Icons of what is being started hop again.
-    Hop,
     Switcher,
     Apps,
     Files,
@@ -194,7 +192,6 @@ pub struct App {
     failed: u32,
     pub tray_click: Option<(usize, Instant)>,
     /// Apps being started, how many windows each had before, and how many hops are left.
-    starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
     pub desktop_busy: bool,
     // What was copied; see `clips`.
@@ -293,7 +290,6 @@ impl App {
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
-            starting: vec![],
             switch_all: vec![],
             desktop_busy: false,
             clip_epoch: 0,
@@ -427,7 +423,13 @@ impl App {
         match t {
             Tick::Layout => {
                 if self.layout_visible() {
-                    if self.st.keyboard.refresh() {
+                    let app = if self.st.cfg.bar.remember_layout {
+                        let h = wins::foreground();
+                        self.st.owner.get(&wins::root_owner(h)).map(|k| (h, k.as_str()))
+                    } else {
+                        None
+                    };
+                    if self.st.keyboard.refresh(app) {
                         self.dirty |= topic::KEYBOARD;
                     }
                     self.after(Tick::Layout, 420);
@@ -506,7 +508,6 @@ impl App {
                     self.look_around();
                 }
             }
-            Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
             Tick::Apps => {
                 self.apps_at = None;
@@ -729,31 +730,10 @@ impl App {
             let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
         }
     }
-    /// The icon hops until the app has a new window, or it takes too long.
+    /// One pulse per launch, independent of how long the app takes.
     pub fn starts(&mut self, id: &str) {
-        let had = self.open_windows(id);
-        self.starting.retain(|s| s.0 != id);
-        // An app that is open already may only come to the front.
-        self.starting.push((id.into(), had, if had > 0 { 2 } else { 8 }));
-        self.later(Tick::Hop, 0);
-    }
-    fn open_windows(&self, id: &str) -> usize {
-        self.st.tasks.iter().find(|t| t.id == id).map_or(0, |t| t.windows.len())
-    }
-    fn hop(&mut self) {
-        let mut list = std::mem::take(&mut self.starting);
-        list.retain_mut(|(id, had, left)| {
-            let on = *left > 0 && self.open_windows(id) <= *had;
-            if on {
-                *left -= 1;
-                self.poke(id, Poke::Hop(LEAP));
-            }
-            on
-        });
-        self.starting = list;
-        let time = self.motion.hop();
-        if !self.starting.is_empty() && !time.is_zero() {
-            self.after(Tick::Hop, time.as_millis() as u64 + 40);
+        if self.st.cfg.bar.launch_motion && !self.motion.hop().is_zero() && !self.game {
+            self.poke(id, Poke::Hop(LEAP));
         }
     }
     /// Another window came to the front.
@@ -779,6 +759,14 @@ impl App {
                     self.key(k)
                 }
             }
+            Msg::Appearance(status) => match status {
+                Ok(Some(style)) => {
+                    self.set(|c| style.apply(c));
+                    self.say(tr("Style applied"), "");
+                }
+                Ok(None) => self.say(tr("Style saved"), ""),
+                Err(()) => self.say(tr("Could not use this style file"), tr("Choose a local .luma file")),
+            },
             Msg::DesktopDone(ok) => {
                 self.desktop_busy = false;
                 if !ok {
@@ -1170,7 +1158,7 @@ impl App {
     }
     pub fn start_over(&mut self) {
         self.clear_switch();
-        if matches!(self.grab, crate::input::Grab::Settings(_)) {
+        if matches!(self.grab, crate::input::Grab::Settings(_) | crate::input::Grab::Pin(_)) {
             win::capture(None);
             self.let_go();
         }
@@ -1642,7 +1630,9 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in
+                    [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::StripStart, &c.look.strip_color), (Field::StripEnd, &c.look.strip_end), (Field::Github, &c.feeds.github)]
+                {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -1656,7 +1646,7 @@ impl App {
         if self.panel() == Some(&What::Switcher) {
             self.clear_switch();
         }
-        if matches!(self.grab, crate::input::Grab::Settings(_)) {
+        if matches!(self.grab, crate::input::Grab::Settings(_) | crate::input::Grab::Pin(_)) {
             win::capture(None);
             self.let_go();
         }
@@ -1945,6 +1935,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if !now.bar.remember_layout || !now.bar.order.contains(&Island::Keyboard) {
+            self.st.keyboard.forget();
+        }
         if was.feeds.clipboard != now.feeds.clipboard || was.feeds.clipboard_images != now.feeds.clipboard_images {
             self.update_clipboard();
         }
@@ -1954,7 +1947,23 @@ impl App {
         if !now.alerts.codes {
             self.st.code = None;
         }
-        if was.look != now.look || was.general.language != now.general.language {
+        let mut old = was.look.clone();
+        if old.strip_color != now.look.strip_color || old.strip_end != now.look.strip_end || old.strip_strength != now.look.strip_strength || old.reverse_strip != now.look.reverse_strip {
+            // The strip has its own brush. Moving this slider should not rebuild the glass.
+            old.strip_color.clone_from(&now.look.strip_color);
+            old.strip_end.clone_from(&now.look.strip_end);
+            old.strip_strength = now.look.strip_strength;
+            old.reverse_strip = now.look.reverse_strip;
+            for screen in &mut self.screens {
+                screen.invalidate_strip();
+            }
+            for (field, color) in [(Field::StripStart, &old.strip_color), (Field::StripEnd, &old.strip_end)] {
+                if self.st.field != Some(field) {
+                    self.st.drafts.insert(field, TextBox::new(color));
+                }
+            }
+        }
+        if old != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);
             }
@@ -2025,7 +2034,7 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
+        if was.bar.frame != now.bar.frame || was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
         }
         self.dirty = topic::ALL;

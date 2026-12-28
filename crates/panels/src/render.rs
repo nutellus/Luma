@@ -82,11 +82,54 @@ pub fn run(args: &[String]) -> Result<()> {
         if has("top") {
             st.cfg.bar.edge = Edge::Top;
         }
+        use smooth_core::config::{Frame, Quality, Recipe};
+        if has("dock") {
+            st.cfg.bar.frame = Frame::Dock;
+        }
+        if has("tiles") {
+            st.cfg.bar.frame = Frame::Tiles;
+        }
+        if has("eco") {
+            st.cfg.look.quality = Quality::Economy;
+        }
+        if has("balanced") {
+            st.cfg.look.quality = Quality::Balanced;
+        }
+        for (flag, recipe) in [("prism", Recipe::Prism), ("crystal", Recipe::Crystal), ("pearl", Recipe::Pearl), ("smoke", Recipe::Smoke)] {
+            if has(flag) {
+                recipe.apply(&mut st.cfg.look);
+            }
+        }
+        st.pal = Palette::new(st.pal.dark, st.accent, st.cfg.look.tint);
+        if has("duo") {
+            st.cfg.look.strip_end = "#17d8eb".into();
+        }
+        if has("reverse") {
+            st.cfg.look.reverse_strip = true;
+        }
         if has("tools") {
             for id in [Island::Keyboard, Island::Desktop] {
                 if !st.cfg.bar.order.contains(&id) {
                     st.cfg.bar.order.push(id);
                 }
+            }
+        }
+        if has("bin") && !st.cfg.bar.order.contains(&Island::Bin) {
+            st.cfg.bar.order.push(Island::Bin);
+        }
+        if has("remember") {
+            st.cfg.bar.remember_layout = true;
+        }
+        st.demo_pointer = val("hover").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite());
+        if let Some(q) = val("zoom").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()) {
+            st.cfg.bar.zoom = q.clamp(0.1, 0.52)
+        }
+        if has("drag") {
+            let pins = views::start::pinned(&st);
+            if pins.len() > 3 {
+                let mut d = PinDrag::new(pins[0].clone(), pins.clone());
+                d.over(&pins[3]);
+                st.pin_drag = Some(d);
             }
         }
         if has("en-layout") {
@@ -102,6 +145,11 @@ pub fn run(args: &[String]) -> Result<()> {
             other => other,
         }
         .into();
+        if has("duo") {
+            st.edit_strip = true;
+            st.drafts.insert(Field::StripStart, TextBox::new(&st.cfg.look.strip_color));
+            st.drafts.insert(Field::StripEnd, TextBox::new(&st.cfg.look.strip_end));
+        }
         if has("flat") {
             st.cfg.look.liquid = false;
         }
@@ -530,7 +578,20 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             }
         }
         for s in &out.sprites {
-            draw_sprite(p, &st.pal, &s.draw, s.r);
+            let mut r = s.r;
+            if let Some(ptr) = st.demo_pointer.filter(|_| s.magnify) {
+                let reach = st.cfg.bar.slot() * 2.2;
+                let dx = r.cx() - ptr;
+                let t = (1. - dx.abs() / reach).max(0.);
+                let q = st.cfg.bar.zoom * t * t * (3. - 2. * t);
+                r.x += ((dx * 0.46).clamp(-reach * 0.25, reach * 0.25) - r.w * 0.5) * q;
+                if st.cfg.bar.edge == smooth_core::config::Edge::Bottom {
+                    r.y -= r.h * q;
+                }
+                r.w *= 1. + q;
+                r.h *= 1. + q;
+            }
+            draw_sprite(p, &st.pal, &s.draw, r);
         }
         if let Some((r, c)) = out.wave {
             for i in 0..5 {
@@ -630,7 +691,7 @@ fn paint(gfx: &Rasterizer, st: &State, list: &[What], scale: f32, name: &str, ms
             if lane.fill {
                 let band = lane.pixels as f32 / scale;
                 let y = if st.cfg.bar.edge == smooth_core::config::Edge::Bottom { h - band } else { 0. };
-                p.fill_gradient(rect(0., y, w, band), 0., &layout::Lane::stops(&st.pal, &st.cfg.look.strip_color), true);
+                p.fill_gradient(rect(0., y, w, band), 0., &layout::Lane::gradient(&st.pal, &st.cfg.look), true);
             }
             lane.arrange(st, ctx, scale, &mut row);
             if !desktop {
@@ -642,7 +703,7 @@ fn paint(gfx: &Rasterizer, st: &State, list: &[What], scale: f32, name: &str, ms
             }
             if st.cfg.bar.unified {
                 if let Some(r) = lane.frame(st, scale, &row, false) {
-                    glass(p, st, r, layout::dock_radius(r.h), &backdrop, &background, lane.fill);
+                    glass(p, st, r, st.cfg.bar.frame.radius(r.h), &backdrop, &background, lane.fill);
                     if name == "highlight" {
                         let px = st.cfg.look.optics(true).gleam(256, 64);
                         if !px.is_empty() {
@@ -654,7 +715,8 @@ fn paint(gfx: &Rasterizer, st: &State, list: &[What], scale: f32, name: &str, ms
             for (i, r) in row {
                 let what = What::Island(i);
                 if st.cfg.bar.unified {
-                    p.fill(r, layout::inner_radius(r.h), st.pal.section());
+                    let section = st.pal.section();
+                    p.fill(r, st.cfg.bar.frame.radius(r.h), section.alpha(section.a * st.cfg.bar.frame.fill()));
                 } else {
                     glass(p, st, r, views::radius(&what, r.h), &backdrop, &background, lane.fill);
                 }
@@ -677,9 +739,10 @@ fn paint(gfx: &Rasterizer, st: &State, list: &[What], scale: f32, name: &str, ms
             let bottom = st.cfg.bar.edge == smooth_core::config::Edge::Bottom;
             let anchor = if bottom { 1. } else { 0. };
             let seed = layout::aperture(end, (button.cx(), button.cy()), (0.5, anchor), false);
-            let (f, alpha) = scene::phase(ms);
+            let (f, fx, alpha) = scene::phase(ms);
             let lerp = |a: f32, b: f32| a + (b - a) * f;
-            let r = rect(lerp(seed.x, end.x), lerp(seed.y, end.y), lerp(seed.w, end.w), lerp(seed.h, end.h));
+            let width = seed.w + (end.w - seed.w) * fx;
+            let r = rect(lerp(seed.cx(), end.cx()) - 0.5 * width, lerp(seed.y, end.y), width, lerp(seed.h, end.h));
             let page = rect(r.cx() - end.w / 2., r.y + (r.h - end.h) * anchor, end.w, end.h);
             let base = Bitmap::new(pw, ph, px);
             let ink = Bitmap::new(
@@ -689,7 +752,7 @@ fn paint(gfx: &Rasterizer, st: &State, list: &[What], scale: f32, name: &str, ms
                     view(p, st, ctx, &item, page);
                 })?,
             );
-            let u = if ms < 900 { (ms as f32 - 43.2) / 97.2 } else { 1. - (ms as f32 - 900.) / 54.25 }.clamp(0., 1.);
+            let u = if ms < 900 { (ms as f32 - 36.8) / 82.8 } else { 1. - (ms as f32 - 900.) / 54.25 }.clamp(0., 1.);
             let pixels = gfx.offscreen(pw, ph, scale, |p| {
                 p.image(&base, p.area(), 0., 1.);
                 let radius = views::radius(&item, end.h).min(r.h / 2.);

@@ -16,6 +16,9 @@ macro_rules! choice {
 }
 
 choice!(Edge { Bottom, Top });
+choice!(Frame { Classic, Dock, Tiles });
+choice!(Quality { High, Balanced, Economy });
+choice!(Recipe { Crystal, Pearl, Smoke, Prism });
 choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
     /// main one, elsewhere those with a window there. `Own`: on each those with a window there; pins stay on the main one.
@@ -107,6 +110,7 @@ pub enum Island {
     Tray,
     Keyboard,
     Desktop,
+    Bin,
 }
 
 impl Island {
@@ -125,6 +129,7 @@ impl Island {
         Island::Tray,
         Island::Keyboard,
         Island::Desktop,
+        Island::Bin,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -184,6 +189,10 @@ pub struct Look {
     pub accent: String,
     /// Empty follows the app accent, "plain" turns off the gradient.
     pub strip_color: String,
+    pub strip_end: String,
+    pub strip_strength: f32,
+    pub reverse_strip: bool,
+    pub quality: Quality,
     pub font: String,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
@@ -197,6 +206,10 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub unified: bool,
+    pub frame: Frame,
+    pub zoom: f32,
+    pub launch_motion: bool,
+    pub remember_layout: bool,
     pub height: f32,
     pub padding: f32,
     pub order: Vec<Island>,
@@ -358,6 +371,10 @@ impl Default for Look {
             tint: 0.62,
             accent: String::new(),
             strip_color: String::new(),
+            strip_end: String::new(),
+            strip_strength: 0.72,
+            reverse_strip: false,
+            quality: Quality::High,
             font: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
@@ -375,6 +392,10 @@ impl Default for Bar {
             order: vec![Disk, Memory, Cpu, Keyboard, Status, Pill, Apps],
             widget_version: 1,
             unified: true,
+            frame: Frame::Classic,
+            zoom: 0.32,
+            launch_motion: true,
+            remember_layout: false,
             height: 56.,
             padding: 6.,
             gap: 5.,
@@ -488,6 +509,17 @@ impl Config {
         let bounded = |v: f32, min: f32, max: f32, d: f32| if v.is_finite() { v.clamp(min, max) } else { d };
         self.general.settings = self.general.settings.clean();
         self.bar.widget_version = 1;
+        self.bar.zoom = bounded(self.bar.zoom, 0.10, 0.52, 0.32);
+        self.look.strip_strength = bounded(self.look.strip_strength, 0., 1., 0.72);
+        if Color::parse(&self.look.strip_end).is_none() {
+            self.look.strip_end.clear();
+        }
+        if self.look.strip_end.len() > 8 {
+            self.look.strip_end.clear();
+        }
+        if self.look.strip_color.len() > 8 {
+            self.look.strip_color.clear();
+        }
         if !matches!(self.look.strip_color.as_str(), "" | "plain") && Color::parse(&self.look.strip_color).is_none() {
             self.look.strip_color.clear();
         }
@@ -704,10 +736,12 @@ impl Look {
     pub fn optics(&self, animations: bool) -> crate::optics::Optics {
         crate::optics::Optics {
             liquid: self.liquid && self.intensity > 0. && self.glass != Glass::Solid,
+            economy: self.quality == Quality::Economy,
+            corners: self.quality == Quality::High,
             depth: self.depth * self.intensity,
             highlights: self.highlights * self.intensity,
             chroma: self.chroma,
-            follow: animations && self.follow_light,
+            follow: animations && self.follow_light && self.quality != Quality::Economy,
             frost: self.frost,
             saturation: if self.liquid { 1. + (self.saturation - 1.) * self.intensity } else { self.saturation },
         }
@@ -923,5 +957,180 @@ mod tool_tests {
         assert_eq!(c.bar.order, [Island::Status, Island::Apps, Island::Pill]);
         assert!(c.look.strip_color.is_empty());
         assert_eq!(Config::parse("[look]\nstrip_color='plain'").look.strip_color, "plain");
+    }
+}
+
+impl Frame {
+    pub fn radius(self, h: f32) -> f32 {
+        match self {
+            Self::Classic => (h * 0.5 - 2.8).max(0.),
+            Self::Dock => h * 0.5,
+            Self::Tiles => (h * 0.29).min(18.),
+        }
+    }
+    pub fn fill(self) -> f32 {
+        match self {
+            Self::Classic => 1.,
+            Self::Dock => 0.,
+            Self::Tiles => 1.65,
+        }
+    }
+}
+
+impl Recipe {
+    fn values(self) -> (f32, f32, f32, f32, f32, u8, bool) {
+        match self {
+            Self::Crystal => (0.91, 0.74, 0.68, 0.53, 1.30, 6, false),
+            Self::Pearl => (0.78, 0.53, 0.72, 0.70, 0.83, 10, false),
+            Self::Smoke => (0.7, 0.64, 0.45, 0.86, 0.72, 8, false),
+            Self::Prism => (1., 0.88, 0.76, 0.55, 1.55, 6, true),
+        }
+    }
+    pub fn apply(self, l: &mut Look) {
+        l.liquid = true;
+        if l.glass == Glass::Solid {
+            l.glass = Glass::Live;
+        }
+        (l.intensity, l.depth, l.highlights, l.tint, l.saturation, l.frost, l.chroma) = self.values();
+    }
+    pub fn matches(self, l: &Look) -> bool {
+        l.liquid && l.glass != Glass::Solid && (l.intensity, l.depth, l.highlights, l.tint, l.saturation, l.frost, l.chroma) == self.values()
+    }
+}
+
+/// Transfer only visual parameters. No file paths, text fields, URLs,
+/// pinned items, hotkeys, system integration or sensor permissions.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Appearance {
+    luma_style: u8,
+    theme: Theme,
+    glass: Glass,
+    liquid: bool,
+    quality: Quality,
+    intensity: f32,
+    depth: f32,
+    highlights: f32,
+    chroma: bool,
+    follow_light: bool,
+    frost: u8,
+    saturation: f32,
+    tint: f32,
+    accent: String,
+    strip_color: String,
+    strip_end: String,
+    strip_strength: f32,
+    reverse_strip: bool,
+    style: MotionStyle,
+    speed: MotionSpeed,
+    unified: bool,
+    frame: Frame,
+    height: f32,
+    padding: f32,
+    gap: f32,
+    icon_size: f32,
+    magnify: bool,
+    zoom: f32,
+    launch_motion: bool,
+}
+impl Appearance {
+    pub fn export(c: &Config) -> Option<String> {
+        let (l, b) = (&c.look, &c.bar);
+        let s = Self {
+            luma_style: 1,
+            theme: l.theme,
+            glass: l.glass,
+            liquid: l.liquid,
+            quality: l.quality,
+            intensity: l.intensity,
+            depth: l.depth,
+            highlights: l.highlights,
+            chroma: l.chroma,
+            follow_light: l.follow_light,
+            frost: l.frost,
+            saturation: l.saturation,
+            tint: l.tint,
+            accent: l.accent.clone(),
+            strip_color: l.strip_color.clone(),
+            strip_end: l.strip_end.clone(),
+            strip_strength: l.strip_strength,
+            reverse_strip: l.reverse_strip,
+            style: l.style,
+            speed: l.speed,
+            unified: b.unified,
+            frame: b.frame,
+            height: b.height,
+            padding: b.padding,
+            gap: b.gap,
+            icon_size: b.icon_size,
+            magnify: b.magnify,
+            zoom: b.zoom,
+            launch_motion: b.launch_motion,
+        };
+        toml::to_string_pretty(&s).ok()
+    }
+    pub fn parse(text: &str) -> Option<Self> {
+        if text.len() > 8192 {
+            return None;
+        }
+        let s: Self = toml::from_str(text).ok()?;
+        let color = |v: &str| v.is_empty() || (v.len() <= 7 && Color::parse(v).is_some());
+        if s.luma_style != 1 || !(color(&s.accent) || s.accent == "windows") || !(color(&s.strip_color) || s.strip_color == "plain") || !color(&s.strip_end) {
+            return None;
+        }
+        let mut c = Config::default();
+        s.apply(&mut c);
+        let wanted = Self::export(&c)?;
+        c.repair();
+        (wanted == Self::export(&c)?).then_some(s)
+    }
+    pub fn apply(&self, c: &mut Config) {
+        let (l, b) = (&mut c.look, &mut c.bar);
+        (l.theme, l.glass, l.liquid, l.quality) = (self.theme, self.glass, self.liquid, self.quality);
+        (l.intensity, l.depth, l.highlights, l.chroma, l.follow_light) = (self.intensity, self.depth, self.highlights, self.chroma, self.follow_light);
+        (l.frost, l.saturation, l.tint, l.accent) = (self.frost, self.saturation, self.tint, self.accent.clone());
+        (l.strip_color, l.strip_end, l.strip_strength, l.reverse_strip) = (self.strip_color.clone(), self.strip_end.clone(), self.strip_strength, self.reverse_strip);
+        (l.style, l.speed) = (self.style, self.speed);
+        (b.unified, b.frame, b.height, b.padding, b.gap, b.icon_size) = (self.unified, self.frame, self.height, self.padding, self.gap, self.icon_size);
+        (b.magnify, b.zoom, b.launch_motion) = (self.magnify, self.zoom, self.launch_motion);
+    }
+}
+#[cfg(test)]
+mod designs {
+    use super::*;
+    #[test]
+    fn styles_never_export_or_overwrite_private_fields() {
+        let mut config = Config::default();
+        config.bar.start_pins = Some(vec!["private-name".into()]);
+        config.general.name = "private-name".into();
+        config.feeds.github = "private-name".into();
+        config.bar.frame = Frame::Dock;
+        config.look.strip_end = "#11ffee".into();
+        config.look.font = "private-name".into();
+        for r in Recipe::ALL {
+            r.apply(&mut config.look);
+            let text = Appearance::export(&config).unwrap();
+            assert!(!text.contains("private-name"));
+            let mut other = Config::default();
+            other.general.win_key = false;
+            other.bar.remember_layout = true;
+            Appearance::parse(&text).unwrap().apply(&mut other);
+            assert!(r.matches(&other.look));
+            assert_eq!(other.bar.frame, Frame::Dock);
+            assert!(other.bar.start_pins.is_none() && other.bar.remember_layout && !other.general.win_key);
+            assert!(Appearance::parse(&(text.clone() + "win_key = true\n")).is_none());
+            assert!(Appearance::parse(&text.replace("luma_style = 1", "luma_style = 2")).is_none());
+            assert!(Appearance::parse(&text.replace("zoom = 0.32", "zoom = nan")).is_none());
+        }
+    }
+    #[test]
+    fn accepts_old_glass_preserves_capsules_and_bounds_bad_inputs() {
+        let c = Config::parse("[bar]\nunified=false\nzoom=nan\n[look]\nstrip_strength=5.0\nstrip_end='nope'");
+        assert!(!c.bar.unified && !c.bar.remember_layout && c.bar.zoom == 0.32 && c.look.strip_strength == 1. && c.look.strip_end.is_empty());
+        for quality in Quality::ALL {
+            let l = Look { quality: *quality, ..Look::default() };
+            assert_eq!(l.optics(true).follow, *quality != Quality::Economy);
+            assert_eq!(l.optics(false).corners, *quality == Quality::High);
+        }
     }
 }

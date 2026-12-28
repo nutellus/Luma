@@ -41,6 +41,7 @@ pub enum Grab {
     Text(Field, Slot),
     /// An app being moved along the bar.
     App(String, isize),
+    Pin(isize),
     Island(Island),
     /// A window hanging on the pointer by its picture.
     Window,
@@ -207,6 +208,16 @@ impl App {
                     return;
                 }
                 match (slot, drag.clone()) {
+                    (Slot::Pop | Slot::Bar(Island::Pill), Some(key)) if far > APP_DRAG && self.panel() == Some(&What::Start) && self.st.start_tab == StartTab::Quick => {
+                        let slot = *slot;
+                        let place = *place;
+                        self.hide_tip();
+                        self.feel(n, slot, place, None);
+                        self.grab = Grab::Pin(h);
+                        self.st.pin_drag = Some(PinDrag::new(key, crate::views::start::pinned(&self.st)));
+                        self.dirty |= topic::VIEW;
+                        self.drag_pin(n, x, y);
+                    }
                     (Slot::Bar(Island::Apps), Some(key)) if far > APP_DRAG => {
                         let place = *place;
                         self.hide_tip();
@@ -248,6 +259,10 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
+            Grab::Pin(w) if *w == h => {
+                self.drag_pin(n, x, y);
+            }
+            Grab::Pin(_) => {}
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -308,17 +323,19 @@ impl App {
         };
         win::handle_cursor(handle);
         self.pointer = at.map(|(x, y)| (win, x, y));
-        let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        let over_apps = self.st.cfg.bar.magnify && !self.motion.reduced && matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
         if let (Some((_, slot, _)), Some((x, y))) = (hit, at) {
             let overlay = &self.screens[n];
             if let Some(s) = overlay.surface(slot) {
                 let _ = s.glass.light(Some((x * overlay.scale, y * overlay.scale)));
             }
         }
-        if hit == self.hover {
-            if let (true, Some((x, _))) = (over_apps, at) {
+        if over_apps && matches!(self.hover,Some((w,Slot::Bar(Island::Apps),_)) if w==win) {
+            if let Some((x, _)) = at {
                 self.screens[n].lens_to(x);
             }
+        }
+        if hit == self.hover {
             return;
         }
         let was = std::mem::replace(&mut self.hover, hit);
@@ -481,6 +498,10 @@ impl App {
         if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_)) {
             self.keep_open(h);
         }
+        // Commit a typed endpoint before a swatch, slider or fold can hide it.
+        if matches!(self.st.field, Some(Field::StripStart | Field::StripEnd)) && !matches!(spot.act, Act::Field(_)) {
+            self.set_field(None);
+        }
         win::capture(Some(h));
         self.grab = match (&spot.act, button) {
             (Act::Slide(s), Button::Left) => {
@@ -591,6 +612,14 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::Pin(w) => {
+                let ok = button == Button::Left && w == h && self.drag_pin(n, x, y);
+                let draft = self.st.pin_drag.take();
+                if let Some(pins) = draft.filter(|_| ok).and_then(|d| d.finish(&crate::views::start::pinned(&self.st))) {
+                    self.set(|c| c.bar.start_pins = Some(pins));
+                }
+                self.dirty |= topic::VIEW;
+            }
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -614,6 +643,10 @@ impl App {
                 }
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
+            Grab::Pin(_) => {
+                self.st.pin_drag = None;
+                self.dirty |= topic::VIEW;
+            }
             Grab::App(id, win) => {
                 if let Some(n) = self.index(win) {
                     self.drop_app(n, &id);
@@ -698,6 +731,8 @@ impl App {
                 c.frost = (low + (15. - low) * v).round() as u8;
             }),
             Slide::Tint => self.tune(|c| c.tint = 0.3 + 0.65 * v),
+            Slide::Zoom => self.set(|c| c.bar.zoom = (10. + 42. * v).round() / 100.),
+            Slide::StripStrength => self.set(|c| c.look.strip_strength = (100. * v).round() / 100.),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }
@@ -711,6 +746,17 @@ impl App {
         }
     }
 
+    fn drag_pin(&mut self, n: usize, x: f32, y: f32) -> bool {
+        if self.panel() != Some(&What::Start) || self.st.start_tab != StartTab::Quick || !self.st.draft(Field::Search).is_empty() {
+            return false;
+        }
+        let Some((slot @ (Slot::Pop | Slot::Bar(Island::Pill)), Some(place))) = self.screens[n].hit(&self.st, x, y) else { return false };
+        let Some(key) = self.screens[n].spot(slot, place).and_then(|(s, _)| s.drag.as_deref()) else { return false };
+        if self.st.pin_drag.as_mut().is_some_and(|d| d.over(key)) {
+            self.dirty |= topic::VIEW;
+        }
+        true
+    }
     fn drag_app(&mut self, n: usize, x: f32) {
         let Grab::App(id, _) = &self.grab else { return };
         let id = id.clone();
@@ -898,7 +944,7 @@ impl App {
         let menu = self.shown.menu.is_some();
         let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
-            VK_ESCAPE if matches!(self.grab, Grab::Settings(_)) => {
+            VK_ESCAPE if matches!(self.grab, Grab::Settings(_) | Grab::Pin(_)) => {
                 win::capture(None);
                 return self.let_go();
             }
